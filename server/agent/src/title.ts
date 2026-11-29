@@ -12,7 +12,7 @@ import { isPdf } from "@/core/photos";
 import * as pb from "@/core/client/pocketbase";
 import { cleanTitle, plainShared, TITLE_MAX } from "@/core/share";
 import type { Server } from "@/core/server-urls";
-import { retitle } from "./chats";
+import { load, retitle } from "./chats";
 import { imageData, imageType } from "./images";
 import { DEFAULT, model, sees } from "./models";
 import { pages, readNow } from "./pdfs";
@@ -77,27 +77,43 @@ export async function titleRoute(req: Request, server: Server, pick: typeof mode
   return Response.json({ title: await titleOf(server, parsed.data.note, pick) });
 }
 
-const CHAT_INSTRUCTIONS = `You title assistant chats. Answer with only a short, natural title: at most ${TITLE_MAX} characters, in the language of the conversation, no quotes, no full stop at the end. Capture the topic or goal concisely (2 to 6 words), never generic prefixes like "Chat about", "Question about", or "Help with".`;
-const CHAT_EXCERPT = 1200;
+const CHAT_INSTRUCTIONS = `You title assistant chats. Answer with only a short, natural title: at most ${TITLE_MAX} characters, in the language of the conversation, no quotes, no full stop at the end. Capture the main topic or goal concisely (2 to 6 words), never generic prefixes like "Chat about", "Question about", or "Help with".`;
+const CHAT_EXCERPT = 2400;
 
 const textParts = (m: UIMessage | undefined) =>
   m?.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n").trim() ?? "";
 
-/** A concise, human-friendly title for a chat from its opening exchange, or null when nothing can be generated. */
+/** Formats up to the first few turns of a chat into a concise transcript for title generation. */
+function chatExcerpt(messages: UIMessage[]): string {
+  const lines: string[] = [];
+  let total = 0;
+  for (const m of messages.slice(0, 6)) {
+    if (m.role !== "user" && m.role !== "assistant") continue;
+    let text = textParts(m);
+    if (m.role === "user") {
+      const { rest, notes } = askedAbout(text);
+      text = (rest ? plainShared(rest) : notes.map((n) => n.title).join(", ")).trim();
+    }
+    if (!text) continue;
+    const label = m.role === "user" ? "User" : "Assistant";
+    const room = CHAT_EXCERPT - total;
+    if (room <= 0) break;
+    const chunk = `${label}: ${text.slice(0, Math.min(800, room))}`;
+    lines.push(chunk);
+    total += chunk.length;
+  }
+  return lines.join("\n\n");
+}
+
+/** A concise, human-friendly title for a chat from its opening turns, or null when nothing can be generated. */
 export async function chatTitleOf(messages: UIMessage[], pick: typeof model = model): Promise<string | null> {
-  const firstUser = messages.find((m) => m.role === "user");
-  const firstAssistant = messages.find((m) => m.role === "assistant");
-  const rawUser = textParts(firstUser);
-  const { rest, notes } = askedAbout(rawUser);
-  const userText = (rest ? plainShared(rest) : notes.map((n) => n.title).join(", ")).trim().slice(0, CHAT_EXCERPT);
-  const assistantText = textParts(firstAssistant).slice(0, CHAT_EXCERPT);
-  if (!userText && !assistantText) return null;
-  const prompt = [userText && `User: ${userText}`, assistantText && `Assistant: ${assistantText}`].filter(Boolean).join("\n\n");
+  const excerpt = chatExcerpt(messages);
+  if (!excerpt) return null;
   try {
     const m = await pick(DEFAULT);
     const r = await generateText({
       model: m.model, providerOptions: m.providerOptions, instructions: CHAT_INSTRUCTIONS,
-      messages: [{ role: "user", content: `${prompt}\n\nTitle this chat.` }],
+      messages: [{ role: "user", content: `${excerpt}\n\nTitle this chat.` }],
       reasoning: "none", maxOutputTokens: 1000, abortSignal: AbortSignal.timeout(MODEL_MS),
     });
     const t = cleanTitle(r.text);
@@ -115,4 +131,14 @@ export async function titleChat(server: Server, id: string, messages: UIMessage[
   await retitle(server, id, title).catch((e: unknown) => {
     console.error(`agent: saving title for chat ${id} failed: ${(e as Error).message}`);
   });
+}
+
+/** POST /agent/chat/:id/title: regenerates and saves a chat's title on demand. */
+export async function chatTitleRoute(server: Server, id: string, pick: typeof model = model): Promise<Response> {
+  const stored = await load(server, id);
+  if (!stored) return Response.json({ message: `No chat ${id}.` }, { status: 404 });
+  const title = await chatTitleOf(stored.messages, pick);
+  if (!title) return Response.json({ message: "Could not generate a title for this chat." }, { status: 422 });
+  await retitle(server, id, title);
+  return Response.json({ title });
 }

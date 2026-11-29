@@ -20,6 +20,11 @@ export function useRemoveChat() {
   return useMutation({ mutationFn: agent.removeChat, onSuccess: () => qc.invalidateQueries({ queryKey: CHATS }) });
 }
 
+export function useRetitleChat() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: agent.retitleChat, onSuccess: () => qc.invalidateQueries({ queryKey: CHATS }) });
+}
+
 const setAgent = (patch: Partial<Prefs["agent"]>) => setPrefs({ agent: patch });
 
 /** The current choice, resolved against what the server offers. */

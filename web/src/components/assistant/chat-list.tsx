@@ -1,20 +1,21 @@
-// The saved chats, newest activity first: pick one to carry on where it stopped, or delete it. Kept on the server,
-// so the phone's chats are these too.
+// The saved chats, newest activity first: pick one to carry on where it stopped, right-click to regenerate its title, or
+// delete it. Kept on the server, so the phone's chats are these too.
 import { spring, transition, useTempoTransition } from "@animate-ui/react/utils/motion";
-import { MessageSquare, Trash2 } from "lucide-react";
+import { Loader2, MessageSquare, Sparkles, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Empty } from "@/components/empty";
 import { Loaded } from "@/components/loaded";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ago } from "@/core/days";
 import { fold } from "@/core/notes";
-import { useChats, useRemoveChat } from "@/hooks/agent";
+import { useChats, useRemoveChat, useRetitleChat } from "@/hooks/agent";
 import { useAssistant } from "@/hooks/assistant";
 import { useNow } from "@/hooks/now";
 import { useLeaving } from "@/hooks/presence";
@@ -37,18 +38,43 @@ function bucketOf(at: number, now: number): Bucket {
 }
 
 /** One saved chat: it leaves on a fade when deleted and the rows below close the gap (the list recipe); on its way out it can't be
- *  tabbed to. */
-function ChatRow({ chat, current, idle, now, onOpen, onRemove }: { chat: ChatLine; current: boolean; idle: boolean; now: number; onOpen: () => void; onRemove: () => void }) {
+ *  tabbed to. Right-click opens actions (Regenerate title, Delete). */
+function ChatRow({ chat, current, idle, titling, now, onOpen, onRetitle, onRemove }: {
+  chat: ChatLine;
+  current: boolean;
+  idle: boolean;
+  titling: boolean;
+  now: number;
+  onOpen: () => void;
+  onRetitle: () => void;
+  onRemove: () => void;
+}) {
   const li = useLeaving<HTMLLIElement>("[data-chats]");
   const move = useTempoTransition(spring.reflow), fade = useTempoTransition(transition.fade);
   return (
     <motion.li ref={li} layout="position" transition={move} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0, transition: { ...move, opacity: fade } }}
       exit={{ opacity: 0, scale: 0.96, transition: fade }} className="group relative">
-      <button type="button" disabled={!idle && !current} onClick={onOpen} aria-current={current ? "true" : undefined}
-        className={cn("flex w-full flex-col gap-0.5 rounded-lg px-3 py-2 pr-9 text-left transition-colors disabled:opacity-50", current ? "bg-accent" : "hover:bg-muted")}>
-        <span className={cn("truncate text-sm", current ? "font-semibold text-brand" : "font-medium text-fg")}>{chat.title || "Untitled"}</span>
-        <span className="text-[11px] tabular-nums text-faint">{ago(ms(chat.updated), now)}</span>
-      </button>
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <button type="button" disabled={!idle && !current} onClick={onOpen} aria-current={current ? "true" : undefined}
+            className={cn("flex w-full flex-col gap-0.5 rounded-lg px-3 py-2 pr-9 text-left transition-colors disabled:opacity-50", current ? "bg-accent" : "hover:bg-muted")}>
+            <span className="flex min-w-0 items-center gap-1.5">
+              {titling ? <Loader2 className="size-3.5 shrink-0 animate-spin text-brand" /> : null}
+              <span className={cn("truncate text-sm", current ? "font-semibold text-brand" : "font-medium text-fg")}>{chat.title || "Untitled"}</span>
+            </span>
+            <span className="text-[11px] tabular-nums text-faint">{ago(ms(chat.updated), now)}</span>
+          </button>
+        </ContextMenuTrigger>
+        <ContextMenuContent className="w-48">
+          <ContextMenuItem disabled={titling} onSelect={onRetitle}>
+            <Sparkles /> Regenerate title
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem variant="destructive" disabled={!idle && current} onSelect={onRemove}>
+            <Trash2 /> Delete
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
       <Button variant="ghost" size="icon-sm" aria-label={`Delete ${chat.title || "chat"}`} disabled={!idle && current} onClick={onRemove}
         className="absolute right-1 top-1/2 -translate-y-1/2 text-dim opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 any-pointer-coarse:opacity-100">
         <Trash2 />
@@ -69,8 +95,10 @@ export function ChatList({ current, idle, onDone, grouped = false, query = "" }:
   const { openChat, newChat } = useAssistant();
   const { data, isPending, isError } = useChats();
   const remove = useRemoveChat();
+  const retitle = useRetitleChat();
   const now = useNow(30_000);
   const [removing, setRemoving] = useState<ChatLine>();
+  const [titling, setTitling] = useState<ReadonlySet<string>>(new Set());
 
   const filtered = useMemo(() => {
     if (!data) return [];
@@ -99,6 +127,12 @@ export function ChatList({ current, idle, onDone, grouped = false, query = "" }:
     setRemoving(undefined);
   };
 
+  const regenerate = async (id: string) => {
+    setTitling((s) => new Set(s).add(id));
+    try { await retitle.mutateAsync(id); } catch (e) { toast.error(message(e)); }
+    finally { setTitling((s) => { const n = new Set(s); n.delete(id); return n; }); }
+  };
+
   const open = (id: string) => {
     if (id !== current) openChat(id);
     onDone?.();
@@ -118,8 +152,8 @@ export function ChatList({ current, idle, onDone, grouped = false, query = "" }:
                       <ul className="relative flex flex-col gap-0.5">
                         <AnimatePresence mode="popLayout" initial={false}>
                           {s.items.map((c) => (
-                            <ChatRow key={c.id} chat={c} current={c.id === current} idle={idle} now={now}
-                              onOpen={() => open(c.id)} onRemove={() => setRemoving(c)} />
+                            <ChatRow key={c.id} chat={c} current={c.id === current} idle={idle} titling={titling.has(c.id)} now={now}
+                              onOpen={() => open(c.id)} onRetitle={() => { void regenerate(c.id); }} onRemove={() => setRemoving(c)} />
                           ))}
                         </AnimatePresence>
                       </ul>
@@ -130,8 +164,8 @@ export function ChatList({ current, idle, onDone, grouped = false, query = "" }:
                 <ul className="relative flex flex-col gap-0.5">
                   <AnimatePresence mode="popLayout" initial={false}>
                     {filtered.map((c) => (
-                      <ChatRow key={c.id} chat={c} current={c.id === current} idle={idle} now={now}
-                        onOpen={() => open(c.id)} onRemove={() => setRemoving(c)} />
+                      <ChatRow key={c.id} chat={c} current={c.id === current} idle={idle} titling={titling.has(c.id)} now={now}
+                        onOpen={() => open(c.id)} onRetitle={() => { void regenerate(c.id); }} onRemove={() => setRemoving(c)} />
                     ))}
                   </AnimatePresence>
                 </ul>

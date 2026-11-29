@@ -4,7 +4,7 @@ import { afterAll, beforeEach, describe, expect, it } from "bun:test";
 import type { UIMessage } from "ai";
 import { MockLanguageModelV3 } from "ai/test";
 import { saver } from "../src/chats";
-import { chatTitleOf, titleChat, titleRoute } from "../src/title";
+import { chatTitleOf, chatTitleRoute, titleChat, titleRoute } from "../src/title";
 import type { model } from "../src/models";
 import { fakePb } from "./fake-pb";
 import { makePdf } from "./pdf";
@@ -84,5 +84,20 @@ describe("chatTitleOf / titleChat", () => {
     const save = saver({ url: pb.url }, "c1", 2, "m", pb.chats.get("c1")!.title);
     await save([...messages, { id: "u2", role: "user", parts: [{ type: "text", text: "What about beaches?" }] }]);
     expect(pb.chats.get("c1")!.title).toBe("Crete May Itinerary");
+  });
+
+  it("POST /agent/chat/:id/title regenerates and saves a chat title on demand", async () => {
+    const messages: UIMessage[] = [
+      { id: "u1", role: "user", parts: [{ type: "text", text: "Hi, can you listen to me?" }] },
+      { id: "a1", role: "assistant", parts: [{ type: "text", text: "Yes, go ahead!" }] },
+      { id: "u2", role: "user", parts: [{ type: "text", text: "Remind me about my car insurance emergency number." }] },
+    ];
+    pb.chats.set("c2", { id: "c2", title: "Hi, can you listen to me?", messages, model: "m", rev: 3 });
+    reply = () => says("Car Insurance Emergency Number");
+    const res = await chatTitleRoute({ url: pb.url }, "c2", pick);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ title: "Car Insurance Emergency Number" });
+    expect(pb.chats.get("c2")!.title).toBe("Car Insurance Emergency Number");
+    expect(pb.chats.get("c2")!.rev).toBe(4);
   });
 });

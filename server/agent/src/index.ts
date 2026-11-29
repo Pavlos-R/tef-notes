@@ -22,7 +22,7 @@ import { search } from "./search";
 import { steerRoute } from "./steer";
 import { talkRoute, talkSocket, talkVoicesRoute, type Fish } from "./talk";
 import { semantic } from "./semantic";
-import { titleRoute } from "./title";
+import { chatTitleRoute, titleRoute } from "./title";
 import { transcribe } from "./transcribe";
 import { fishUsageRoute } from "./fish-usage";
 
@@ -38,6 +38,7 @@ Bun.serve({
   routes: {
     "/agent/chat": { POST: own("json", (req) => chat(req, server)) },
     "/agent/chat/:id/steer": { POST: own("json", (req) => steerRoute(req, req.params.id)) },
+    "/agent/chat/:id/title": { POST: own("none", (req) => chatTitleRoute(server, req.params.id)) },
     "/agent/find": { POST: own("json", (req) => find(req, server)) },
     "/agent/search": { GET: (req) => search(req, server) },
     "/agent/reader": { GET: (req) => reader(req, server) },

@@ -29,3 +29,7 @@ export const removeChat = (id: string): Promise<void> => chatRecords.remove(dire
 /** Sends `text` into chat `id`'s running reply (steering); false when the reply ended first, and it goes as a message instead. */
 export const steer = async (id: string, text: string): Promise<boolean> =>
   ((await api.post(`/agent/chat/${id}/steer`, { text } satisfies SteerBody, { baseURL: "" })).data as SteerResult).delivered;
+
+/** Asks the agent to generate and save a fresh title for chat `id`. */
+export const retitleChat = async (id: string): Promise<string> =>
+  ((await api.post(`/agent/chat/${encodeURIComponent(id)}/title`, undefined, { baseURL: "" })).data as { title: string }).title;

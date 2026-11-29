@@ -26,6 +26,7 @@ import { fishLedger } from "./fish-usage";
 import { bytesOf, costOf, earCostOf, talkClientEventOf, TALK_LIMITS, TALK_RATE, type TalkClientEvent, type TalkPart, type TalkServerEvent, type TalkStatus, type TalkVoice } from "@/core/talk";
 import type { Server } from "@/core/server-urls";
 import { hold, load, saver } from "./chats";
+import { titleChat } from "./title";
 import { ownerPrefs } from "./prefs";
 import { settle } from "./guard";
 import { key } from "./keys";
@@ -132,6 +133,7 @@ export async function startTalk(start: Start, out: Out, d: Deps): Promise<Talk> 
   let prior;
   try { prior = await load(d.server, start.chat); } catch (e) { letGo(); throw e; }
   if (!prior) { letGo(); throw new Error(`No chat ${start.chat}: create it in chats first.`); }
+  const wasEmpty = !prior.messages.length;
   let messages = settle(prior.messages);
   const save = saver(d.server, start.chat, prior.rev, d.model, prior.title);
   /** A save; one that fails ends the conversation with why, while there is one to end. */
@@ -440,7 +442,11 @@ export async function startTalk(start: Start, out: Out, d: Deps): Promise<Talk> 
     const seconds = (Date.now() - began) / 1000;
     d.spend?.({ kind: "talk", seconds, bytes: saidBytes, cost: earCostOf(seconds) + costOf(saidBytes, d.sea.model) });
     // The last save: nobody is left to tell when it fails
-    await save(withoutPictures(settle(messages, true))).catch((e: Error) => console.error(`agent: talk: ${e.message}`)).finally(letGo);
+    const finalMessages = withoutPictures(settle(messages, true));
+    await save(finalMessages).catch((e: Error) => console.error(`agent: talk: ${e.message}`)).finally(letGo);
+    if (wasEmpty && finalMessages.some((m) => m.role === "assistant" && m.parts.some((p) => p.type === "text" && p.text.trim()))) {
+      void titleChat(d.server, start.chat, finalMessages, d.pick);
+    }
   }
 
   try { ear = await openEar(); } catch (e) { letGo(); throw e; }   // nothing else is open yet: the timers start below
