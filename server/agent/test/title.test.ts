@@ -1,8 +1,10 @@
 // POST /agent/title, the model mocked: a share of files alone is titled from a PDF's first pages or by looking at a photo,
 // and every failure answers no title, so the clip route keeps its own.
 import { afterAll, beforeEach, describe, expect, it } from "bun:test";
+import type { UIMessage } from "ai";
 import { MockLanguageModelV3 } from "ai/test";
-import { titleRoute } from "../src/title";
+import { saver } from "../src/chats";
+import { chatTitleOf, titleChat, titleRoute } from "../src/title";
 import type { model } from "../src/models";
 import { fakePb } from "./fake-pb";
 import { makePdf } from "./pdf";
@@ -54,5 +56,33 @@ describe("POST /agent/title", () => {
     expect(await ask("n5")).toEqual({ title: null });
     expect(await ask("nothing-here")).toEqual({ title: null });
     expect(prompts).toHaveLength(0);
+  });
+});
+
+describe("chatTitleOf / titleChat", () => {
+  it("generates a cleaned title from the opening exchange", async () => {
+    const messages: UIMessage[] = [
+      { id: "u1", role: "user", parts: [{ type: "text", text: "Help me plan a 4-day trip to Crete in May" }] },
+      { id: "a1", role: "assistant", parts: [{ type: "text", text: "Here is a 4-day itinerary for western Crete..." }] },
+    ];
+    reply = () => says('"4-Day Crete Trip in May."');
+    expect(await chatTitleOf(messages, pick)).toBe("4-Day Crete Trip in May");
+    expect(prompts[0]).toContain("Crete");
+  });
+
+  it("saves the generated title and preserves it across later saves", async () => {
+    pb.chats.set("c1", { id: "c1", title: "Help me plan a 4-day trip...", messages: null, model: "m", rev: 1 });
+    const messages: UIMessage[] = [
+      { id: "u1", role: "user", parts: [{ type: "text", text: "Help me plan a 4-day trip to Crete in May" }] },
+      { id: "a1", role: "assistant", parts: [{ type: "text", text: "Sure, let's start in Chania." }] },
+    ];
+    reply = () => says("Crete May Itinerary");
+    await titleChat({ url: pb.url }, "c1", messages, pick);
+    expect(pb.chats.get("c1")!.title).toBe("Crete May Itinerary");
+    expect(pb.chats.get("c1")!.rev).toBe(2);
+
+    const save = saver({ url: pb.url }, "c1", 2, "m", pb.chats.get("c1")!.title);
+    await save([...messages, { id: "u2", role: "user", parts: [{ type: "text", text: "What about beaches?" }] }]);
+    expect(pb.chats.get("c1")!.title).toBe("Crete May Itinerary");
   });
 });

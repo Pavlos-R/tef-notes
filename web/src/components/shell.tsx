@@ -130,6 +130,7 @@ export function Shell() {
 
   const search = () => { setMenu(false); setPalette(true); };
   const tasks = isTaskView(view), focus = tasks && !!task && !onNote;
+  const onChatPage = view.kind === "chat" && !onNote;
   // The phone's bottom tabs: on every screen, but under the keyboard (an open task is a drawer over them). A note's page
   // is another: its layer covers the tabs, which stay mounted (hidden) under it. The bar floats over the page, which runs on under it
   // and the bottom inset (the bar takes the inset as its own padding); every phone page's scroller ends `--under-tabs` lower, so its
@@ -158,7 +159,7 @@ export function Shell() {
                   <Button variant="ghost" size="icon" aria-label="Views" onClick={() => setMenu(true)}><Menu /></Button>
                   <span className="flex-1 truncate font-semibold">{titleOf(view)}</span>
                   <LensChip />
-                  <Button variant={dock.open ? "secondary" : "ghost"} size="icon" aria-label="Assistant" aria-pressed={dock.open} onClick={() => setDock({ open: !dock.open })}><Sparkles /></Button>
+                  {!onChatPage ? <Button variant={dock.open ? "secondary" : "ghost"} size="icon" aria-label="Assistant" aria-pressed={dock.open} onClick={() => setDock({ open: !dock.open })}><Sparkles /></Button> : null}
                   <Button variant="ghost" size="icon" aria-label="Search" onClick={() => setPalette(true)}><CommandIcon /></Button>
                   <Button variant="ghost" size="icon" aria-label={tasks ? "New task" : "New note"} onClick={() => (tasks ? setAdding(startOf(kind)) : newNote())}><Plus /></Button>
                 </div>
@@ -172,7 +173,7 @@ export function Shell() {
           </div>
 
           <Dock />
-          {!dock.open && !talkPanel && <AssistantFab />}
+          {!dock.open && !talkPanel && !onChatPage && <AssistantFab />}
           <TalkPanel />
 
           <Palette open={palette} onOpenChange={setPalette} onNew={newNote} />

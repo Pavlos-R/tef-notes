@@ -133,6 +133,7 @@ export const attachments = {
 export const chats = {
   get: (s: Server, id: string) => chatProtocol.get(transport(s), id),
   save: (s: Server, id: string, rev: number, c: { messages: unknown; title: string; model: string }) => chatProtocol.save(transport(s), id, rev, c),
+  retitle: (s: Server, id: string, rev: number, title: string) => chatProtocol.retitle(transport(s), id, rev, title),
 };
 
 // ---- link previews

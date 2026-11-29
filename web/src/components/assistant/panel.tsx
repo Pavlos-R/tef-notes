@@ -3,49 +3,29 @@
 // arrives as parts (thoughts, tool calls, text), a note write waits for the owner's yes on a card (the SDK's tool approval)
 // and the turn resumes when it is answered. The chat is a server record, made empty on the first send and named in every
 // request; the server writes the messages back, so this component keeps none of its own beyond the screen.
-import { useChat, type Chat } from "@ai-sdk/react";
-import type { FileUIPart, UIMessage } from "ai";
-import { ArrowUp, Eye, ListPlus, FileText, History, Plus, SquarePen, Square, Sparkles, X } from "lucide-react";
-import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from "react";
-import { toast } from "sonner";
+import type { Chat } from "@ai-sdk/react";
+import type { UIMessage } from "ai";
+import { Eye, History, Maximize2, SquarePen, Sparkles, X } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { ChatList } from "@/components/assistant/chat-list";
 import { ChatReply } from "@/components/assistant/chat-reply";
+import { Composer, useChatThread } from "@/components/assistant/composer";
 import { Loaded } from "@/components/loaded";
-import { ModelMenu } from "@/components/assistant/model-menu";
-import { NoteChip } from "@/components/assistant/note-chip";
 import { Queue } from "@/components/assistant/queue";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Textarea } from "@/components/ui/textarea";
-import { MicButton } from "@/components/mic-button";
-import { dictateInto } from "@/hooks/dictation";
 import { SUGGEST } from "@/core/agent";
-import { aboutNotes, askedAbout } from "@/core/handoff";
-import { ATTACH_ACCEPT, ATTACH_MAX } from "@/core/assistant";
-import { useModel } from "@/hooks/agent";
 import { usePrefs } from "@/hooks/prefs";
 import { useAssistant } from "@/hooks/assistant";
 import { setDock } from "@/hooks/dock";
 import { useActiveLens } from "@/hooks/lens";
 import { useNotes } from "@/hooks/notes";
-import { useStick } from "@/hooks/stick";
 import { useNarrow } from "@/hooks/media";
 import { useTasks } from "@/hooks/todo";
-import { asking, held } from "@/lib/ask";
-import { attachment } from "@/lib/attach";
-import { pausedAs, queueOf, without, type Queued } from "@/lib/chat-queue";
-import { keepFocus } from "@/lib/keys";
 import { pageContext } from "@/lib/assistant";
 import { titleOf, useNav } from "@/lib/nav";
-import { steer } from "@/services/agent";
-import { message as errorText } from "@/services/api";
 import { chatScroll } from "@/lib/scroll";
-
-/** A finger or a phone-width window, where focusing the field opens the on-screen keyboard: the field is never focused unasked (a
- *  new chat, a chat opened, a handoff leave it for a tap) and sending closes the keyboard. A laptop focuses it and keeps it for the
- *  next line. */
-const softKeyboard = () => matchMedia("(pointer: coarse), (max-width: 767px)").matches;
 
 /** What the assistant sees right now, in a few words: the open note or task, else the list. */
 function Seeing() {
@@ -60,24 +40,8 @@ function Seeing() {
   );
 }
 
-/** The files waiting to go with the next message: a photo as its thumbnail, a PDF as its name, each with its remove button. */
-function Attached({ files, remove }: { files: FileUIPart[]; remove: (i: number) => void }) {
-  if (!files.length) return null;
-  return (
-    <div className="flex gap-2 overflow-x-auto px-1 pt-1 pb-2">
-      {files.map((f, i) => (
-        <div key={i} className="relative shrink-0">
-          {f.mediaType.startsWith("image/") ? <img src={f.url} alt={f.filename ?? "Photo"} className="size-14 rounded-lg border border-line object-cover" />
-            : <div className="flex h-14 w-36 items-center gap-2 rounded-lg border border-line bg-raised px-2 text-xs"><FileText className="size-4 shrink-0 text-dim" /><span className="line-clamp-2 break-all">{f.filename}</span></div>}
-          <button type="button" aria-label={`Remove ${f.filename ?? "attachment"}`} onClick={() => remove(i)}
-            className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full border border-line bg-card text-dim hover:text-fg"><X className="size-3" /></button>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function Header({ children }: { children?: ReactNode }) {
+  const { goView } = useNav();
   // The phone's dock is a full screen over the app, so it wears the tabs' header (and clears the status bar itself)
   if (useNarrow()) return (
     <PageHeader title="Assistant" icon={<Sparkles className="size-5 shrink-0 text-brand" />} actions={children}
@@ -89,150 +53,54 @@ function Header({ children }: { children?: ReactNode }) {
       <h2 className="px-1 text-[15px] font-bold tracking-tight">Assistant</h2>
       <div className="flex-1" />
       {children}
+      <Button variant="ghost" size="icon" className="text-dim max-md:hidden" aria-label="Open full-screen chat" title="Open full screen"
+        onClick={() => { setDock({ open: false }); void goView({ kind: "chat" }); }}><Maximize2 /></Button>
       <Button variant="ghost" size="icon" className="text-dim max-md:hidden" aria-label="Close the assistant" onClick={() => setDock({ open: false })}><X /></Button>
     </header>
   );
 }
 
 function Thread({ chat, onHistory, listing }: { chat: Chat<UIMessage>; onHistory: () => void; listing: boolean }) {
-  const { input, setInput, about, setAbout, focusKey, show, send, stop, newChat, queues, requeue, enqueue } = useAssistant();
-  const choice = useModel(), { model, models } = choice;
+  const t = useChatThread(chat);
   const notesAsk = usePrefs().actions.editNote === "ask";
-  const live = useChat<UIMessage>({ chat }), { messages, regenerate, status, error } = live;
-  const busy = status === "submitted" || status === "streaming";
-
-  const field = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { if (!softKeyboard()) field.current?.focus(); }, [focusKey]);
-  const last = messages[messages.length - 1];
-  const asked = asking(last);
-  const ready = !!model && !asked;
-
-  // Files for the next message: here, not in the provider, since a draft carried to another chat would carry them too
-  const [files, setFiles] = useState<FileUIPart[]>([]);
-  const picker = useRef<HTMLInputElement>(null);
-  const pick = async (e: ChangeEvent<HTMLInputElement>) => {
-    const chosen = [...(e.target.files ?? [])];
-    e.target.value = "";
-    const room = ATTACH_MAX - files.length;
-    if (chosen.length > room) toast.error(`At most ${ATTACH_MAX} files on one message.`);
-    const read = await Promise.allSettled(chosen.slice(0, Math.max(0, room)).map(attachment));
-    for (const r of read) if (r.status === "rejected") toast.error((r.reason as Error).message);
-    setFiles((fs) => [...fs, ...read.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []))].slice(0, ATTACH_MAX));
-    field.current?.focus();
-  };
-
-  // Follow the newest line while it is being written, unless the user scrolled up to read
-  const { el: scroller, onScroll, follow } = useStick<HTMLDivElement>(messages, status);
-
-  // Typed while a reply runs: queued, sent one at a time once the turn is over (queue.tsx). Stop and a failed turn pause it. The
-  // queue is this chat's, kept by the provider: another chat opened and this one again finds it as it was
-  const id = chat.id, { items: queue, paused } = queueOf(queues, id);
-  const dequeue = (q: number) => requeue(id, without(q)), setPaused = (on: boolean) => requeue(id, pausedAs(on));
-  const blocked = busy || held(last) || !!error;
-  // Send now: into the running reply. Taken off the queue once the agent has it; if the reply ended first it stays, and goes next
-  const [sending, setSending] = useState<ReadonlySet<number>>(new Set());
-  const mark = (id: number, on: boolean) => setSending((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
-  const steerNow = (q: Queued) => {
-    mark(q.id, true);
-    steer(id, q.text)
-      .then((delivered) => { if (delivered) dequeue(q.id); })
-      .catch((e: unknown) => toast.error(errorText(e)))
-      .finally(() => mark(q.id, false));
-  };
-  const draining = useRef(false);
-  useEffect(() => {
-    const first = queue[0];
-    if (blocked || paused || !model || !first || sending.has(first.id) || draining.current) return;   // one being steered holds its place
-    draining.current = true;
-    follow();
-    // Taken off the queue once the chat has it, so a failed send stays first and pauses the rest
-    void send(first.text, first.files).then((ok) => {
-      draining.current = false;
-      requeue(id, ok ? without(first.id) : pausedAs(true));
-    });
-  }, [blocked, paused, model, queue, sending, send, follow, requeue, id]);
-
-  const go = async (raw: string) => {
-    const typed = raw.trim(), sent = files, notes = about;
-    if ((!typed && !sent.length) || !ready) return;
-    const text = aboutNotes(notes) + typed;
-    setInput("");
-    setFiles([]);
-    setAbout([]);
-    if (busy || queue.length) { enqueue(id, text, sent); return; }
-    follow();
-    if (!(await send(text, sent))) { setInput(typed); setFiles(sent); setAbout(notes); return; }
-    // On the phone the answer is read, not typed over: the keyboard closes (the Send button's tap kept the focus so that tap landed)
-    if (softKeyboard()) field.current?.blur();
-  };
-  const suggest = (s: string) => { if (s.endsWith("?")) void go(s); else { setInput(s.replace(/…$/, " ")); field.current?.focus(); } };
-  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    // Enter sends, Shift+Enter breaks the line: on a touch keyboard there is no Shift, so Enter is the line break and Send the button
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !matchMedia("(pointer: coarse)").matches) { e.preventDefault(); void go(input); }
-  };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <Header>
-        <Button variant={listing ? "secondary" : "ghost"} size="icon" className="shrink-0 text-dim" aria-label="Past chats" aria-pressed={listing} disabled={busy} onClick={onHistory}><History /></Button>
+        <Button variant={listing ? "secondary" : "ghost"} size="icon" className="shrink-0 text-dim" aria-label="Past chats" aria-pressed={listing} disabled={t.busy} onClick={onHistory}><History /></Button>
         {/* A chat with nothing in it is the new chat already: over the chat list the button goes back to it, on it there is nothing to start */}
-        <Button variant="ghost" size="icon" className="shrink-0 text-dim" aria-label="New chat" disabled={busy || (!messages.length && !listing)}
-          onClick={() => (messages.length ? newChat() : show())}><SquarePen /></Button>
+        <Button variant="ghost" size="icon" className="shrink-0 text-dim" aria-label="New chat" disabled={t.busy || (!t.messages.length && !listing)}
+          onClick={() => (t.messages.length ? t.newChat() : t.show())}><SquarePen /></Button>
       </Header>
 
-      {listing ? <ChatList current={chat.id} idle={!busy} onDone={onHistory} /> : (
+      {listing ? <ChatList current={chat.id} idle={!t.busy} onDone={onHistory} /> : (
         <>
-          <div ref={scroller} data-scroll-restoration-id={chatScroll(chat.id)} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <div ref={t.scroller} data-scroll-restoration-id={chatScroll(chat.id)} onScroll={t.onScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             <div className="space-y-4 px-4 py-5">
-              {!messages.length && (
+              {!t.messages.length && (
                 <div className="space-y-3 pt-4">
                   <p className="text-sm text-dim">
-                    {!model && models ? `The server has no ${models.provider} key yet, so the agent is off.`
+                    {!t.model && t.models ? `The server has no ${t.models.provider} key yet, so the agent is off.`
                       : `Finds things in your notes, and notes what you tell it. It sees what you have open. ${notesAsk ? "It asks before it changes a note." : "What it may do without asking is in Settings."}`}
                   </p>
-                  {model ? (
+                  {t.model ? (
                     <div className="flex flex-wrap gap-2">
-                      {SUGGEST.map((s) => <Button key={s} variant="outline" className="h-auto whitespace-normal rounded-full py-1.5 text-left" onClick={() => suggest(s)}>{s}</Button>)}
+                      {SUGGEST.map((s) => <Button key={s} variant="outline" className="h-auto whitespace-normal rounded-full py-1.5 text-left" onClick={() => t.suggest(s)}>{s}</Button>)}
                     </div>
                   ) : null}
                 </div>
               )}
-              <ChatReply live={live} mine="bubble" working="Thinking…" canRetry={!!model} />
+              <ChatReply live={t.live} mine="bubble" working="Thinking…" canRetry={!!t.model} />
             </div>
           </div>
 
           <div className="shrink-0 border-t border-line px-3 pt-3 pb-3 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-            <Queue items={queue} paused={paused || (!!error && !busy)} live={busy} sending={sending} onSteer={steerNow} onResume={() => { setPaused(false); if (error) void regenerate(); }}
-              onRemove={dequeue}
-              onEdit={(q) => { dequeue(q.id); const a = askedAbout(q.text); setInput(a.rest); setAbout(a.notes); setFiles(q.files); field.current?.focus(); }} />
+            <Queue items={t.queue} paused={t.paused || (!!t.error && !t.busy)} live={t.busy} sending={t.sending} onSteer={t.steerNow} onResume={t.resumeQueue}
+              onRemove={t.dequeue} onEdit={t.editQueued} />
             <Seeing />
-            <div className="rounded-3xl border border-line bg-card p-2 focus-within:border-ring">
-              {about.length ? (
-                <div className="flex flex-wrap gap-1.5 px-1 pt-1 pb-1.5">
-                  {about.map((n) => <NoteChip key={n.path} note={n} remove={() => setAbout(about.filter((x) => x.path !== n.path))} />)}
-                </div>
-              ) : null}
-              <Attached files={files} remove={(i) => setFiles((fs) => fs.filter((_, j) => j !== i))} />
-              <Textarea ref={field} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKey} rows={1} disabled={!model}
-                placeholder={asked ? "Answer the card above first" : "Ask, or tap the mic and say what to note"}
-                className="max-h-48 min-h-9 resize-none border-0 bg-transparent px-2 py-1.5 shadow-none focus-visible:ring-0 dark:bg-transparent" />
-              <div className="flex items-center gap-1 pt-1">
-                <input ref={picker} type="file" accept={ATTACH_ACCEPT} multiple hidden onChange={(e) => { void pick(e); }} />
-                <Button variant="ghost" size="icon" className="shrink-0 rounded-full text-dim" aria-label="Attach photos or PDFs" title="Attach photos or PDFs"
-                  disabled={!model || files.length >= ATTACH_MAX} onPointerDown={keepFocus} onMouseDown={keepFocus} onClick={() => picker.current?.click()}><Plus /></Button>
-                <div className="flex-1" />
-                <ModelMenu choice={choice} disabled={busy} align="end" />
-                <MicButton onText={(t) => dictateInto(field.current, field.current?.value ?? input, t, setInput)} />
-                {busy && (input.trim() || files.length) ? (
-                  <Button size="icon" variant="secondary" className="shrink-0 rounded-full" aria-label="Queue" title="Send when the reply ends" onPointerDown={keepFocus} onMouseDown={keepFocus} disabled={!ready} onClick={() => { void go(input); }}><ListPlus /></Button>
-                ) : null}
-                {busy ? (
-                  <Button size="icon" className="shrink-0 rounded-full" aria-label="Stop" onPointerDown={keepFocus} onMouseDown={keepFocus} onClick={() => { if (queue.length) setPaused(true); void stop(); }}><Square className="fill-current" /></Button>
-                ) : (
-                  <Button size="icon" className="shrink-0 rounded-full" aria-label="Send" onPointerDown={keepFocus} onMouseDown={keepFocus} disabled={!ready || (!input.trim() && !files.length)} onClick={() => { void go(input); }}><ArrowUp /></Button>
-                )}
-              </div>
-            </div>
+            <Composer field={t.field} input={t.input} setInput={t.setInput} about={t.about} setAbout={t.setAbout}
+              files={t.files} setFiles={t.setFiles} pick={t.pick} onKey={t.onKey} go={t.go} stopReply={t.stopReply}
+              choice={t.choice} model={t.model} busy={t.busy} asked={t.asked} ready={t.ready} />
           </div>
         </>
       )}

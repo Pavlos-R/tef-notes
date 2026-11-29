@@ -15,7 +15,7 @@ import { useLayout } from "@/hooks/media";
 import { useOffered, useTalkOn } from "@/hooks/talk";
 
 type Start = (typeof STARTS)[number];
-const START_ICON = { home: TAB_ICON.home, inbox: TASK_ICON.inbox, today: TASK_ICON.today, upcoming: TASK_ICON.upcoming, notes: TAB_ICON.notes };
+const START_ICON = { home: TAB_ICON.home, inbox: TASK_ICON.inbox, today: TASK_ICON.today, upcoming: TASK_ICON.upcoming, notes: TAB_ICON.notes, chat: RAIL_ICON.chat };
 const startOf = (s: Start): Option => ({ label: START_LABEL[s], icon: START_ICON[s] });
 const listOf = (l: TaskList): Option => ({ label: TASK_LIST_LABEL[l], icon: TASK_ICON[l] });
 const FAB_ICON = { chat: MessageCircle, talk: AudioLines, menu: Ellipsis };

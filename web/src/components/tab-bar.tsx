@@ -30,7 +30,7 @@ export function TabBar() {
   const unread = useAskUnread();
   const { phone } = usePrefs(), offered = useOffered(), tabs = shownTabs(phone).filter(offered);
   const glass = useGlass();
-  const now: Tab = open ? "ask" : isTaskView(view) ? "tasks" : view.kind === "settings" || view.kind === "notes" || view.kind === "talk" ? view.kind : "home";
+  const now: Tab = open || view.kind === "chat" ? "ask" : isTaskView(view) ? "tasks" : view.kind === "settings" || view.kind === "notes" || view.kind === "talk" ? view.kind : "home";
   // The list Tasks goes back to: the one last in front, at first the owner's pick (core/prefs.ts `phone.tasksList`)
   const lastList = useRef<View | null>(null);
   useEffect(() => { if (isTaskView(view)) lastList.current = { kind: view.kind }; }, [view]);

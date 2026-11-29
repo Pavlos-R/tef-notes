@@ -16,6 +16,7 @@ import { Panel } from "@/components/assistant/panel";
 import { Boundary } from "@/components/boundary";
 import { clampWidth, DOCK_WIDTH, setDock, useDock } from "@/hooks/dock";
 import { useMedia, useNarrow } from "@/hooks/media";
+import { usePlace } from "@/lib/nav";
 
 const STEP = 24;
 
@@ -70,17 +71,19 @@ function Aside({ width, moves }: { width: number; moves: MotionProps }) {
 
 export function Dock() {
   const [{ open, width }] = useDock();
+  const { view, note } = usePlace();
+  const shown = open && (view.kind !== "chat" || !!note);
   const docked = useMedia("(min-width: 1280px)"), tab = useNarrow(), reduce = useShouldReduceMotion();
-  useAskStep(tab, open);
+  useAskStep(tab, shown);
   const enter = useTempoTransition(transition.sheet), leave = useTempoTransition(transition.dismiss), quick = useTempoTransition(transition.swap);
   // The same transform function at both ends, which Motion can interpolate; under reduced motion the sheet fades in place
-  const shown = "translateX(0%)", away = { opacity: 0, transform: reduce ? shown : "translateX(100%)" };
+  const settled = "translateX(0%)", away = { opacity: 0, transform: reduce ? settled : "translateX(100%)" };
   const moves = docked ? {} : tab
     ? { initial: { opacity: 0 }, animate: { opacity: 1, transition: quick }, exit: { opacity: 0, transition: quick } }
-    : { initial: away, animate: { opacity: 1, transform: shown, transition: enter }, exit: { ...away, transition: leave } };
+    : { initial: away, animate: { opacity: 1, transform: settled, transition: enter }, exit: { ...away, transition: leave } };
   return (
     <AnimatePresence initial={false}>
-      {open ? (
+      {shown ? (
         <Aside key="dock" width={width} moves={moves} />
       ) : null}
     </AnimatePresence>

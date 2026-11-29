@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from "./routes/__root"
 import { Route as AppRouteImport } from "./routes/_app"
 import { Route as ShareRouteImport } from "./routes/share"
 import { Route as AppIndexRouteImport } from "./routes/_app/index"
+import { Route as AppChatRouteImport } from "./routes/_app/chat"
 import { Route as AppInboxRouteImport } from "./routes/_app/inbox"
 import { Route as AppLogbookRouteImport } from "./routes/_app/logbook"
 import { Route as AppNotesRouteImport } from "./routes/_app/notes"
@@ -33,6 +34,11 @@ const ShareRoute = ShareRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: "/",
   path: "/",
+  getParentRoute: () => AppRoute,
+} as any)
+const AppChatRoute = AppChatRouteImport.update({
+  id: "/chat",
+  path: "/chat",
   getParentRoute: () => AppRoute,
 } as any)
 const AppInboxRoute = AppInboxRouteImport.update({
@@ -79,6 +85,7 @@ const NoteIdRoute = NoteIdRouteImport.update({
 export interface FileRoutesByFullPath {
   "/": typeof AppIndexRoute
   "/share": typeof ShareRoute
+  "/chat": typeof AppChatRoute
   "/inbox": typeof AppInboxRoute
   "/logbook": typeof AppLogbookRoute
   "/notes": typeof AppNotesRoute
@@ -90,6 +97,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   "/share": typeof ShareRoute
+  "/chat": typeof AppChatRoute
   "/inbox": typeof AppInboxRoute
   "/logbook": typeof AppLogbookRoute
   "/notes": typeof AppNotesRoute
@@ -104,6 +112,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   "/_app": typeof AppRouteWithChildren
   "/share": typeof ShareRoute
+  "/_app/chat": typeof AppChatRoute
   "/_app/inbox": typeof AppInboxRoute
   "/_app/logbook": typeof AppLogbookRoute
   "/_app/notes": typeof AppNotesRoute
@@ -119,6 +128,7 @@ export interface FileRouteTypes {
   fullPaths:
     | "/"
     | "/share"
+    | "/chat"
     | "/inbox"
     | "/logbook"
     | "/notes"
@@ -130,6 +140,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | "/share"
+    | "/chat"
     | "/inbox"
     | "/logbook"
     | "/notes"
@@ -143,6 +154,7 @@ export interface FileRouteTypes {
     | "__root__"
     | "/_app"
     | "/share"
+    | "/_app/chat"
     | "/_app/inbox"
     | "/_app/logbook"
     | "/_app/notes"
@@ -181,6 +193,13 @@ declare module "@tanstack/react-router" {
       path: "/"
       fullPath: "/"
       preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    "/_app/chat": {
+      id: "/_app/chat"
+      path: "/chat"
+      fullPath: "/chat"
+      preLoaderRoute: typeof AppChatRouteImport
       parentRoute: typeof AppRoute
     }
     "/_app/inbox": {
@@ -243,6 +262,7 @@ declare module "@tanstack/react-router" {
 }
 
 interface AppRouteChildren {
+  AppChatRoute: typeof AppChatRoute
   AppInboxRoute: typeof AppInboxRoute
   AppLogbookRoute: typeof AppLogbookRoute
   AppNotesRoute: typeof AppNotesRoute
@@ -254,6 +274,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppChatRoute: AppChatRoute,
   AppInboxRoute: AppInboxRoute,
   AppLogbookRoute: AppLogbookRoute,
   AppNotesRoute: AppNotesRoute,

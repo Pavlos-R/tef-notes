@@ -27,6 +27,7 @@ import { settle } from "./guard";
 import { next, stepOf } from "./history";
 import { model } from "./models";
 import { withoutPictures } from "./drawings";
+import { titleChat } from "./title";
 import { runTurn, type AgentMessage } from "./turn";
 
 const SAVE_EVERY = 3000;
@@ -68,13 +69,23 @@ export async function chat(req: Request, server: Server, pick: typeof model = mo
     const history = settle(next(stored.messages, step));
 
     // A saved chat holds no picture bytes: a draw's picture is for the turn it was drawn in (drawings.ts)
-    const keep = saver(server, id, stored.rev, picked), save = (ms: AgentMessage[]) => keep(withoutPictures(ms));
+    const firstTurn = !stored.messages.some((m) => m.role === "assistant");
+    const keep = saver(server, id, stored.rev, picked, stored.title), save = (ms: AgentMessage[]) => keep(withoutPictures(ms));
     let last: Promise<void> | undefined;
     const turn = await runTurn({
       server, pick, model: picked, effort, page, history, action,
       abortSignal: req.signal,                     // the client's Stop (or a dropped connection) ends the turn
       steering, smooth: true,
-      onEnd: (all) => { last = save(all); last.catch(() => undefined).finally(held.release); },
+      onEnd: (all) => {
+        last = save(all);
+        last.then(() => {
+          held.release();
+          // After the first completed assistant reply, generate a crisp title in the background (retitle serialises with any later turn)
+          if (firstTurn && !req.signal.aborted && all.some((m) => m.role === "assistant" && m.parts.some((p) => p.type === "text" && p.text.trim()))) {
+            void titleChat(server, id, all, pick);
+          }
+        }, () => { held.release(); });
+      },
     });
     if ("error" in turn) return fail(400, turn.error);
     handedOver = true;

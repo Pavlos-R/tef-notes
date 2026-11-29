@@ -133,7 +133,7 @@ export async function startTalk(start: Start, out: Out, d: Deps): Promise<Talk> 
   try { prior = await load(d.server, start.chat); } catch (e) { letGo(); throw e; }
   if (!prior) { letGo(); throw new Error(`No chat ${start.chat}: create it in chats first.`); }
   let messages = settle(prior.messages);
-  const save = saver(d.server, start.chat, prior.rev, d.model);
+  const save = saver(d.server, start.chat, prior.rev, d.model, prior.title);
   /** A save; one that fails ends the conversation with why, while there is one to end. */
   const keep = (ms: AgentMessage[]) => save(ms).catch((e: Error) => fail(e.message));
 

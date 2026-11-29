@@ -17,6 +17,7 @@ export function assistantView(v: View): AssistantView {
   switch (v.kind) {
     case "home": return v.tags?.length === 1 ? { kind: "tag", tag: v.tags[0] } : { kind: "home" };
     case "settings": return { kind: v.section === "agent" ? "memory" : "settings" };
+    case "chat": return { kind: "ask" };
     default: return v;
   }
 }

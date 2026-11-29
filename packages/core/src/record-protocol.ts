@@ -355,6 +355,9 @@ export const chats = {
    *  save landed since; Gone: the chat was deleted. */
   save: async (s: RecordTransport, id: string, rev: number, c: { messages: unknown; title: string; model: string }): Promise<number> =>
     (await call(s, `${CHATS}/${encodeURIComponent(id)}?fields=rev`, json("PATCH", { ...serializeChatHistory(c.messages), title: c.title, model: c.model, rev }))).rev,
+  /** Updates chat `id`'s title alone over `rev`; the rev left. */
+  retitle: async (s: RecordTransport, id: string, rev: number, title: string): Promise<number> =>
+    (await call(s, `${CHATS}/${encodeURIComponent(id)}?fields=rev`, json("PATCH", { title, rev }))).rev,
   /** A chat gone (it names no rev: the owner's delete wins). Already gone is done. */
   async remove(s: RecordTransport, id: string): Promise<void> {
     await orGone(() => call(s, `${CHATS}/${encodeURIComponent(id)}`, { method: "DELETE" }));

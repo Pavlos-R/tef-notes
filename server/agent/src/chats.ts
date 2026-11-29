@@ -27,22 +27,40 @@ function serial<T>(id: string, job: () => Promise<T>): Promise<T> {
   return run;
 }
 
-/** The chat's history and the rev its next save names, read after any save of it still on its way; null when there is no
+/** The chat's history, title and the rev its next save names, read after any save of it still on its way; null when there is no
  *  such record. Throws on one it can't read: never let an older agent replace a future format. */
-export const load = async (s: Server, id: string): Promise<{ rev: number; messages: AgentMessage[] } | null> => {
+export const load = async (s: Server, id: string): Promise<{ rev: number; title: string; messages: AgentMessage[] } | null> => {
   const c = await serial(id, () => pb.chats.get(s, id));
-  return c && { rev: c.rev, messages: c.messages as AgentMessage[] };
+  return c && { rev: c.rev, title: c.title, messages: c.messages as AgentMessage[] };
 };
 
+const pendingTitles = new Map<string, string>();
+
 /** Saves of chat `id`, read at `rev`: in order with every other save of it, each naming the rev the one before left.
+ *  Keeps `initialTitle` (or a generated title queued via `retitle`) rather than clobbering it with the first message.
  *  Rejects with why one failed (the chat deleted meanwhile, a write it didn't expect); the caller tells the owner. */
-export function saver(s: Server, id: string, rev: number, model: string) {
+export function saver(s: Server, id: string, rev: number, model: string, initialTitle = "") {
+  let title = initialTitle;
   return (messages: UIMessage[]) => serial(id, async () => {
+    const nextTitle = pendingTitles.get(id);
+    if (nextTitle) { title = nextTitle; pendingTitles.delete(id); }
+    const savedTitle = title || titleOf(messages);
     try {
-      rev = await pb.chats.save(s, id, rev, { messages, title: titleOf(messages), model });
+      rev = await pb.chats.save(s, id, rev, { messages, title: savedTitle, model });
     } catch (e) {
       throw new Error(`This chat wasn't saved: ${(e as Error).message}`);
     }
+  });
+}
+
+/** Updates chat `id`'s title in order with its saves. If a turn currently holds the chat, hands the title to its active
+ *  saver so there is never a rev conflict; otherwise patches the record directly. */
+export function retitle(s: Server, id: string, title: string): Promise<void> {
+  return serial(id, async () => {
+    if (held.has(id)) { pendingTitles.set(id, title); return; }
+    const c = await pb.chats.get(s, id);
+    if (!c) return;
+    await pb.chats.retitle(s, id, c.rev, title);
   });
 }
 

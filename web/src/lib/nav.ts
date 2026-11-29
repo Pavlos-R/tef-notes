@@ -22,7 +22,7 @@ declare module "@tanstack/react-router" {
 
 export type View =
   | { kind: "home"; tags?: string[]; archived?: true } | { kind: TaskList } | { kind: "notes"; tags?: string[]; archived?: true }
-  | { kind: "settings"; section?: SettingsSection } | { kind: "talk" };
+  | { kind: "settings"; section?: SettingsSection } | { kind: "chat" } | { kind: "talk" };
 
 /** A view that lists notes under a tag filter: Home and the Notes page. */
 export type NotesView = Extract<View, { kind: "home" | "notes" }>;
@@ -37,6 +37,7 @@ export const taskInDrawer = (at: { view: View; note?: string }, narrow: boolean)
 
 /** The view at a path (anything else is Home); Home's and Notes' tags and archive, and Settings' section, from its search. */
 export function viewOf(path: string, search: { tags?: readonly string[]; archived?: boolean; section?: SettingsSection } = {}): View {
+  if (path === "/chat") return { kind: "chat" };
   if (path === "/talk") return { kind: "talk" };
   if (path === "/settings") return search.section ? { kind: "settings", section: search.section } : { kind: "settings" };
   const task = TASK_LISTS.find((k) => path === `/${k}`);
@@ -46,7 +47,7 @@ export function viewOf(path: string, search: { tags?: readonly string[]; archive
 }
 
 const TITLES: Record<View["kind"], string> = {
-  home: "Home", notes: "Notes", settings: "Settings", talk: "Talk",
+  home: "Home", notes: "Notes", settings: "Settings", chat: "Chat", talk: "Talk",
   inbox: "Inbox", today: "Today", upcoming: "Upcoming", logbook: "Logbook",
 };
 export const titleOf = (v: View) => TITLES[v.kind];
@@ -60,6 +61,7 @@ export function linkOf(v: View, { task, note }: Open = {}) {
     case "home": return linkOptions({ to: "/", search: { tags: v.tags, archived: v.archived ? "1" : undefined, t: task, note } });
     case "notes": return linkOptions({ to: "/notes", search: { tags: v.tags, archived: v.archived ? "1" : undefined, t: task, note } });
     case "settings": return linkOptions({ to: "/settings", search: { section: v.section, t: task, note } });
+    case "chat": return linkOptions({ to: "/chat", search: { t: task, note } });
     case "talk": return linkOptions({ to: "/talk", search: { note } });
     case "inbox": return linkOptions({ to: "/inbox", search: { t: task, note } });
     case "today": return linkOptions({ to: "/today", search: { t: task, note } });

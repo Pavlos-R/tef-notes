@@ -5,12 +5,14 @@
 // answers `{ title: null }`, and the route keeps the title it had: titling never fails a save. This route writes nothing:
 // the title is a model's reading of someone else's file, set on the note by the clip route (`retitle`), whose write marks
 // the note `tainted` like the rest of that clip's.
-import { generateText, type ModelMessage } from "ai";
+import { generateText, type ModelMessage, type UIMessage } from "ai";
 import { z } from "zod";
+import { askedAbout } from "@/core/handoff";
 import { isPdf } from "@/core/photos";
 import * as pb from "@/core/client/pocketbase";
-import { cleanTitle, TITLE_MAX } from "@/core/share";
+import { cleanTitle, plainShared, TITLE_MAX } from "@/core/share";
 import type { Server } from "@/core/server-urls";
+import { retitle } from "./chats";
 import { imageData, imageType } from "./images";
 import { DEFAULT, model, sees } from "./models";
 import { pages, readNow } from "./pdfs";
@@ -73,4 +75,44 @@ export async function titleRoute(req: Request, server: Server, pick: typeof mode
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ message: "Bad request: note" }, { status: 400 });
   return Response.json({ title: await titleOf(server, parsed.data.note, pick) });
+}
+
+const CHAT_INSTRUCTIONS = `You title assistant chats. Answer with only a short, natural title: at most ${TITLE_MAX} characters, in the language of the conversation, no quotes, no full stop at the end. Capture the topic or goal concisely (2 to 6 words), never generic prefixes like "Chat about", "Question about", or "Help with".`;
+const CHAT_EXCERPT = 1200;
+
+const textParts = (m: UIMessage | undefined) =>
+  m?.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n").trim() ?? "";
+
+/** A concise, human-friendly title for a chat from its opening exchange, or null when nothing can be generated. */
+export async function chatTitleOf(messages: UIMessage[], pick: typeof model = model): Promise<string | null> {
+  const firstUser = messages.find((m) => m.role === "user");
+  const firstAssistant = messages.find((m) => m.role === "assistant");
+  const rawUser = textParts(firstUser);
+  const { rest, notes } = askedAbout(rawUser);
+  const userText = (rest ? plainShared(rest) : notes.map((n) => n.title).join(", ")).trim().slice(0, CHAT_EXCERPT);
+  const assistantText = textParts(firstAssistant).slice(0, CHAT_EXCERPT);
+  if (!userText && !assistantText) return null;
+  const prompt = [userText && `User: ${userText}`, assistantText && `Assistant: ${assistantText}`].filter(Boolean).join("\n\n");
+  try {
+    const m = await pick(DEFAULT);
+    const r = await generateText({
+      model: m.model, providerOptions: m.providerOptions, instructions: CHAT_INSTRUCTIONS,
+      messages: [{ role: "user", content: `${prompt}\n\nTitle this chat.` }],
+      reasoning: "none", maxOutputTokens: 1000, abortSignal: AbortSignal.timeout(MODEL_MS),
+    });
+    const t = cleanTitle(r.text);
+    return t || null;
+  } catch (e) {
+    console.error(`agent: titling chat failed: ${(e as Error).message}`);
+    return null;
+  }
+}
+
+/** Generates a nice title for chat `id` and saves it when ready; failures are swallowed so a chat turn is never affected. */
+export async function titleChat(server: Server, id: string, messages: UIMessage[], pick: typeof model = model): Promise<void> {
+  const title = await chatTitleOf(messages, pick);
+  if (!title) return;
+  await retitle(server, id, title).catch((e: unknown) => {
+    console.error(`agent: saving title for chat ${id} failed: ${(e as Error).message}`);
+  });
 }
