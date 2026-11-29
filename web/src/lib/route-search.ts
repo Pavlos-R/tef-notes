@@ -34,9 +34,11 @@ const list = (v: unknown): string[] | undefined => {
 
 /** Every screen of the shell: the note laid over it (`?note=<id>`, its filename's id), the open task (`?t=<id>`, its record id)
  *  and `ask=1`, the assistant opened for a message (a companion's widget, core/companion.ts `ASK_URL`): the shell opens it and
- *  drops the word, so it never stays in an address. */
-export type ShellSearch = { note?: string; t?: string; ask?: "1" };
-export const shellSearch = (raw: Raw): ShellSearch => ({ note: text(raw.note), t: text(raw.t), ask: text(raw.ask) === "1" ? "1" : undefined });
+ *  drops the word, so it never stays in an address. `new=1` makes a note and opens it, `talk=1` opens Talk with the conversation
+ *  started (a launcher's links, e.g. the homelab dashboard): each word is dropped the same way. */
+export type ShellSearch = { note?: string; t?: string; ask?: "1"; new?: "1"; talk?: "1" };
+const flag = (v: unknown): "1" | undefined => (text(v) === "1" ? "1" : undefined);
+export const shellSearch = (raw: Raw): ShellSearch => ({ note: text(raw.note), t: text(raw.t), ask: flag(raw.ask), new: flag(raw.new), talk: flag(raw.talk) });
 
 /** Home and the Notes page: their notes under every one of these tags; `archived=1` lists the archived notes instead. */
 export type HomeSearch = { tags?: string[]; archived?: "1" };

@@ -29,6 +29,7 @@ import { TalkPanel } from "@/components/talk/panel";
 import { TalkPill } from "@/components/talk/pill";
 import { useSelecting } from "@/lib/selecting";
 import { useTalkPanel } from "@/lib/talk-panel";
+import { useTalkSession } from "@/hooks/talk";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { dockNow, setDock, useDock } from "@/hooks/dock";
@@ -95,6 +96,17 @@ export function Shell() {
   useEffect(() => {
     if (asked) void navigate({ ...linkOf(view, { note, task }), replace: true }).then(() => show());
   }, [asked, navigate, view, note, task, show]);
+
+  // Opened to write (`?new=1`) or to talk (`?talk=1`), a launcher's links: the word leaves the address first, so a reload or a
+  // step back doesn't make a second note or start a second conversation
+  const wantsNew = useSearch({ from: "/_app", select: (s) => s.new === "1" });
+  useEffect(() => {
+    if (wantsNew) void navigate({ ...linkOf(view, { note, task }), replace: true }).then(() => newNote());
+  }, [wantsNew, navigate, view, note, task, newNote]);
+  const wantsTalk = useSearch({ from: "/_app", select: (s) => s.talk === "1" }), talk = useTalkSession();
+  useEffect(() => {
+    if (wantsTalk) void navigate({ to: "/talk", replace: true }).then(() => talk.start());
+  }, [wantsTalk, navigate, talk]);
 
   const kind = view.kind;
   // The `q` key on a note's page adds a task as Home's would, not as the list behind the note does
