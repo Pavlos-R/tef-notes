@@ -7,7 +7,7 @@
 // rail, while the shell animates the rail's width on `transition.collapse` (shell.tsx), the words fade through a light blur in
 // step with it (rail-label.tsx), and the toggle icon swaps in place; a folded item names itself in a tooltip.
 import { Highlight, HighlightItem } from "@animate-ui/react/primitives/effects/highlight";
-import { blur, scale, transition, useShouldReduceMotion, useTempoTransition } from "@animate-ui/react/utils/motion";
+import { blur, scale, shift, spring, useShouldReduceMotion, useTempoTransition } from "@animate-ui/react/utils/motion";
 import { PanelLeftClose, PanelLeftOpen, Search, Settings } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState, type ReactElement, type ReactNode } from "react";
@@ -39,16 +39,18 @@ function Named({ label, folded, children }: { label: string; folded: boolean; ch
   );
 }
 
-/** Swaps the collapse/expand glyph in place (Animate UI's swap) without remounting the button. */
+/** Swaps the collapse/expand glyph in place with a subtle directional nudge without remounting the button. */
 function FoldIcon({ folded }: { folded: boolean }) {
-  const reduce = useShouldReduceMotion(), swap = useTempoTransition(transition.swap);
-  const gone = { opacity: 0, scale: reduce ? 1 : scale.icon, filter: blur.icon };
+  const reduce = useShouldReduceMotion(), pop = useTempoTransition(spring.pop);
+  const dx = reduce ? 0 : folded ? -shift.handoff : shift.handoff;
   const Icon = folded ? PanelLeftOpen : PanelLeftClose;
   return (
     <span className="relative inline-flex size-4 shrink-0 items-center justify-center" aria-hidden="true">
       <AnimatePresence mode="popLayout" initial={false}>
         <motion.span key={folded ? "open" : "close"} className="inline-flex"
-          initial={gone} animate={{ opacity: 1, scale: 1, filter: "blur(0px)", transition: swap }} exit={{ ...gone, transition: swap }}>
+          initial={{ opacity: 0, x: -dx, scale: reduce ? 1 : scale.icon, filter: blur.icon }}
+          animate={{ opacity: 1, x: 0, scale: 1, filter: "blur(0px)", transition: pop }}
+          exit={{ opacity: 0, x: dx, scale: reduce ? 1 : scale.icon, filter: blur.icon, transition: pop }}>
           <Icon className="size-4" />
         </motion.span>
       </AnimatePresence>
@@ -56,15 +58,15 @@ function FoldIcon({ folded }: { folded: boolean }) {
   );
 }
 
-function Item({ icon, label, count, active, onClick, value, folded }: { icon: ReactNode; label: string; count?: number; active: boolean; onClick: () => void; value?: string; folded: boolean }) {
+function Item({ icon, label, count, active, onClick, value, folded, order }: { icon: ReactNode; label: string; count?: number; active: boolean; onClick: () => void; value?: string; folded: boolean; order: number }) {
   const button = (
     <Named label={label} folded={folded}>
       <button type="button" onClick={onClick} aria-current={active ? "page" : undefined} aria-label={folded ? label : undefined}
         className={cn("relative flex h-8 w-full items-center gap-2.5 overflow-hidden rounded-lg px-2.5 text-left text-sm transition-colors",
           active ? "text-accent-foreground font-semibold" : "text-dim hover:bg-muted hover:text-fg")}>
         {icon}
-        <RailLabel folded={folded} className="flex-1 overflow-hidden">{label}</RailLabel>
-        {count != null ? <RailLabel folded={folded} className="text-xs tabular-nums text-faint">{count}</RailLabel> : null}
+        <RailLabel folded={folded} order={order} className="flex-1 overflow-hidden">{label}</RailLabel>
+        {count != null ? <RailLabel folded={folded} order={order} className="text-xs tabular-nums text-faint">{count}</RailLabel> : null}
       </button>
     </Named>
   );
@@ -89,23 +91,23 @@ export function Rail({ onSearch, onPick, fold }: { onSearch: () => void; onPick?
         <div>
           <Named label="Search" folded={folded}>
             <Button variant="outline" aria-label={folded ? "Search" : undefined} className="w-full justify-start gap-2.5 overflow-hidden rounded-full px-2.5 text-dim has-[>svg]:px-2.5" onClick={onSearch}>
-              <Search /> <RailLabel folded={folded} className="flex-1 text-left">Search</RailLabel> <RailLabel folded={folded} className="inline-flex"><Kbd>/</Kbd></RailLabel>
+              <Search /> <RailLabel folded={folded} order={1} className="flex-1 text-left">Search</RailLabel> <RailLabel folded={folded} order={1} className="inline-flex"><Kbd>/</Kbd></RailLabel>
             </Button>
           </Named>
         </div>
         {shown.length ? (
           <div className="space-y-0.5">
-            {shown.map((k) => {
+            {shown.map((k, i) => {
               const Icon = RAIL_ICON[k];
-              return <Item key={k} icon={<Icon className="size-4 shrink-0" />} label={titleOf({ kind: k })} value={k} count={counts[k as keyof typeof counts] || undefined} active={is({ kind: k })} onClick={() => go({ kind: k })} folded={folded} />;
+              return <Item key={k} icon={<Icon className="size-4 shrink-0" />} label={titleOf({ kind: k })} value={k} count={counts[k as keyof typeof counts] || undefined} active={is({ kind: k })} onClick={() => go({ kind: k })} folded={folded} order={2 + i} />;
             })}
           </div>
         ) : null}
         <div className="flex-1" />
         <div className="space-y-0.5 border-t border-line pt-3">
-          <LensSwitcher folded={folded} />
-          <Item icon={<Settings className="size-4 shrink-0" />} value="settings" label="Settings" active={is({ kind: "settings" })} onClick={() => go({ kind: "settings" })} folded={folded} />
-          {fold == null ? null : <Item icon={<FoldIcon folded={folded} />} label={folded ? "Expand sidebar" : "Collapse sidebar"} active={false} onClick={toggleRail} folded={folded} />}
+          <LensSwitcher folded={folded} order={2 + shown.length} />
+          <Item icon={<Settings className="size-4 shrink-0" />} value="settings" label="Settings" active={is({ kind: "settings" })} onClick={() => go({ kind: "settings" })} folded={folded} order={3 + shown.length} />
+          {fold == null ? null : <Item icon={<FoldIcon folded={folded} />} label={folded ? "Expand sidebar" : "Collapse sidebar"} active={false} onClick={toggleRail} folded={folded} order={4 + shown.length} />}
         </div>
       </Highlight>
     </nav>

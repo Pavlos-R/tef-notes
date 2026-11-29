@@ -35,7 +35,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { dockNow, setDock, useDock } from "@/hooks/dock";
 import { drawingNow, requestDrawingClose } from "@/hooks/drawing";
 import { useKeyboard } from "@/hooks/keyboard";
-import { useRail, toggleRail } from "@/hooks/rail";
+import { RAIL_SPRING, useRail, toggleRail } from "@/hooks/rail";
 import { useNewNote } from "@/hooks/new-note";
 import { INSETS, ShellContext, startOf, type ShellActions } from "@/hooks/shell";
 import { typing } from "@/lib/keys";
@@ -82,7 +82,7 @@ export function Shell() {
   const [dock] = useDock();
   const talkPanel = useTalkPanel();
   const selecting = useSelecting();      // a list's selection: its actions sit where the pill is (note-actions.tsx `BulkDock`)
-  const [rail] = useRail(), reduce = useShouldReduceMotion(), railMove = useTempoTransition(transition.collapse);
+  const [rail] = useRail(), reduce = useShouldReduceMotion(), railMove = useTempoTransition(RAIL_SPRING);
   const keyboard = useKeyboard();
   const [palette, setPalette] = useState(false), [menu, setMenu] = useState(false), [adding, setAdding] = useState<Start | null>(null);
 
