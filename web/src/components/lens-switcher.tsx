@@ -12,7 +12,7 @@ import { Conflict } from "@/core/record-contracts";
 import { ACCENT_NAMES, ACCENTS, accentColor, THEME_NAMES, THEMES, type ThemeName } from "@/core/theme";
 import { useAppearance } from "@/hooks/appearance";
 import { Mark } from "@/components/brand";
-import { RailLabel } from "@/components/rail-label";
+import { RailLabel, RailPin } from "@/components/rail-label";
 import { SwatchPicker } from "@/components/swatch-picker";
 import { Turns } from "@/components/swap";
 import { TagEditor } from "@/components/tag-editor";
@@ -26,7 +26,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { useRailLabelTransition } from "@/hooks/rail";
+import { useRailLabelTransition, useRailMove } from "@/hooks/rail";
 import { useShake } from "@/hooks/shake";
 import { setActiveLens, useActiveLens, useCreateLens, useLenses, useRemoveLens, useUpdateLens } from "@/hooks/lens";
 import { message } from "@/services/api";
@@ -130,7 +130,7 @@ function LensTheme({ value, onChange }: { value: ThemeName | null; onChange: (t:
 /** The off button beside an active lens in the desktop rail: slides and fades out on collapse (inert while leaving,
  *  handing focus back to the lens button) and glides back in on expand or when a lens is turned on. */
 function LensClear({ name, unfolding, order, onClear }: { name: string; unfolding: boolean; order: number; onClear: () => void }) {
-  const ref = useRef<HTMLButtonElement>(null), present = useIsPresent();
+  const ref = useRef<HTMLButtonElement>(null), present = useIsPresent(), rail = useRailMove();
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -145,7 +145,7 @@ function LensClear({ name, unfolding, order, onClear }: { name: string; unfoldin
   const swap = useTempoTransition(transition.swap);
   const gone = { opacity: 0, x: reduce ? 0 : -shift.handoff, scale: reduce ? 1 : scale.action, filter: blur.surface };
   return (
-    <motion.button ref={ref} type="button" onClick={onClear} title={`Turn off the lens ${name}`} aria-label={`Turn off the lens ${name}`}
+    <motion.button layout transition={rail} ref={ref} type="button" onClick={onClear} title={`Turn off the lens ${name}`} aria-label={`Turn off the lens ${name}`}
       initial={gone} animate={{ opacity: 1, x: 0, scale: 1, filter: "blur(0px)", transition: unfolding ? expand : swap }} exit={{ ...gone, transition: leave }}
       className="ml-1 grid size-8 shrink-0 place-items-center rounded-lg text-brand transition-colors hover:bg-brand/15">
       <X className="size-4" />
@@ -157,6 +157,7 @@ function LensClear({ name, unfolding, order, onClear }: { name: string; unfoldin
 /** `folded`: the desktop rail is down to its icons, so the name fades out under the clip and the off button goes. */
 export function LensSwitcher({ header = false, folded = false, order = 0 }: { header?: boolean; folded?: boolean; order?: number }) {
   const { data: lenses = [] } = useLenses(), active = useActiveLens(), remove = useRemoveLens();
+  const rail = useRailMove();
   const [form, setForm] = useState<{ lens?: Lens } | null>(null), [asking, setAsking] = useState<Lens | null>(null);
   const [fromFold, setFromFold] = useState({ folded, unfolding: false });
   if (fromFold.folded !== folded) setFromFold({ folded, unfolding: fromFold.folded && !folded });
@@ -176,12 +177,12 @@ export function LensSwitcher({ header = false, folded = false, order = 0 }: { he
               <ChevronDown className={cn("size-4 shrink-0", active ? "text-brand" : "text-dim")} />
             </button>
           ) : (
-            <button type="button" aria-label={active ? `Lens: ${active.name}` : "Lens: none"}
+            <motion.button layout transition={rail} type="button" aria-label={active ? `Lens: ${active.name}` : "Lens: none"}
               className={cn("flex h-8 min-w-9 flex-1 items-center gap-2.5 overflow-hidden rounded-lg px-2.5 text-left text-sm transition-colors",
                 active ? "bg-brand/15 font-semibold text-brand" : "text-dim hover:bg-muted hover:text-fg")}>
-              <Focus className="size-4 shrink-0" />
+              <RailPin><Focus className="size-4" /></RailPin>
               <RailLabel folded={folded} order={order} className={cn("flex-1", folded ? "overflow-hidden" : "truncate")}>{active ? active.name : "Lens"}</RailLabel>
-            </button>
+            </motion.button>
           )}
         </DropdownMenuTrigger>
         <DropdownMenuContent side={header ? "bottom" : "top"} align="start" className="w-56">
