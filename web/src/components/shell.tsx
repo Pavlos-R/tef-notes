@@ -12,7 +12,7 @@
 // `lg` the app bar's buttons are the touch way to everything the keys do: Views, Assistant (a), Search (/ and ⌘K), New note or task (n, q).
 import { Command as CommandIcon, Menu, Plus, Sparkles } from "lucide-react";
 import { Outlet, useNavigate, useSearch } from "@tanstack/react-router";
-import { spring, useShouldReduceMotion, useTempoTransition } from "@animate-ui/react/utils/motion";
+import { transition, useShouldReduceMotion, useTempoTransition } from "@animate-ui/react/utils/motion";
 import { motion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { AssistantFab } from "@/components/assistant/fab";
@@ -82,7 +82,7 @@ export function Shell() {
   const [dock] = useDock();
   const talkPanel = useTalkPanel();
   const selecting = useSelecting();      // a list's selection: its actions sit where the pill is (note-actions.tsx `BulkDock`)
-  const [rail] = useRail(), reduce = useShouldReduceMotion(), railMove = useTempoTransition(spring.reflow);
+  const [rail] = useRail(), reduce = useShouldReduceMotion(), railMove = useTempoTransition(transition.collapse);
   const keyboard = useKeyboard();
   const [palette, setPalette] = useState(false), [menu, setMenu] = useState(false), [adding, setAdding] = useState<Start | null>(null);
 
@@ -147,8 +147,8 @@ export function Shell() {
           <div className="relative flex min-w-0 flex-1">
             {/* The screen behind a note's page: hidden and inert, but laid out and mounted, so it keeps its scroll and its pictures */}
             <div className={cn("flex min-w-0 flex-1", onNote && "invisible")} inert={onNote} data-under-note={onNote || undefined}>
-              {/* Its width is the one thing that moves when it folds (rail.tsx): the page beside it reflows on the same spring */}
-              <motion.aside initial={false} animate={{ width: rail.folded ? 60 : 240 }} transition={reduce ? { duration: 0 } : railMove}
+              {/* Its width is the one thing that moves when it folds (rail.tsx): the page beside it reflows on the same curve */}
+              <motion.aside initial={false} animate={{ width: rail.folded ? 60 : 240 }} transition={reduce ? transition.instant : railMove}
                 className="hidden shrink-0 overflow-hidden border-r border-line bg-bg lg:block"><Rail onSearch={search} fold={rail.folded} /></motion.aside>
               <Sheet open={menu} onOpenChange={setMenu}>
                 <SheetContent side="left" className="w-64 p-0"><SheetTitle className="sr-only">Views</SheetTitle><Rail onSearch={search} onPick={() => setMenu(false)} /></SheetContent>

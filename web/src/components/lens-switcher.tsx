@@ -1,8 +1,10 @@
 // The lens switcher, at the bottom of the rail (and, as the app's mark, in Home's header on a phone): pick the lens on, or none (every device follows), make, edit and delete lenses.
 // A lens is a name, tags and hidden tags (core/lens.ts): while one is on, every list shows only what carries any of its tags and none of the hidden, and what is made
 // carries its first tag. The definitions are the server's, shared by every device; which one is on is a preference too (hooks/prefs.ts).
+import { blur, scale, transition, useShouldReduceMotion, useTempoTransition } from "@animate-ui/react/utils/motion";
 import { ChevronDown, Focus, Pencil, Plus, Trash2, X } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { lensProblem, LENS_NAME_MAX, type Lens, type LensAccentName } from "@/core/lens";
 import { fold } from "@/core/notes";
@@ -10,6 +12,7 @@ import { Conflict } from "@/core/record-contracts";
 import { ACCENT_NAMES, ACCENTS, accentColor, THEME_NAMES, THEMES, type ThemeName } from "@/core/theme";
 import { useAppearance } from "@/hooks/appearance";
 import { Mark } from "@/components/brand";
+import { RailLabel } from "@/components/rail-label";
 import { SwatchPicker } from "@/components/swatch-picker";
 import { Turns } from "@/components/swap";
 import { TagEditor } from "@/components/tag-editor";
@@ -23,6 +26,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { useRailLabelTransition } from "@/hooks/rail";
 import { useShake } from "@/hooks/shake";
 import { setActiveLens, useActiveLens, useCreateLens, useLenses, useRemoveLens, useUpdateLens } from "@/hooks/lens";
 import { message } from "@/services/api";
@@ -123,17 +127,45 @@ function LensTheme({ value, onChange }: { value: ThemeName | null; onChange: (t:
   );
 }
 
+/** The off button beside an active lens in the desktop rail: fades out in the first half of a collapse (inert while leaving,
+ *  handing focus back to the lens button) and clears back in on expand or when a lens is turned on. */
+function LensClear({ name, unfolding, onClear }: { name: string; unfolding: boolean; onClear: () => void }) {
+  const ref = useRef<HTMLButtonElement>(null), present = useIsPresent();
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (!present && el.contains(document.activeElement) && el.previousElementSibling instanceof HTMLElement) {
+      el.previousElementSibling.focus({ preventScroll: true });
+    }
+    el.inert = !present;
+  }, [present]);
+  const reduce = useShouldReduceMotion();
+  const expand = useRailLabelTransition(false);
+  const leave = useTempoTransition(transition.collapseLabel);
+  const swap = useTempoTransition(transition.swap);
+  const gone = { opacity: 0, scale: reduce ? 1 : scale.action, filter: blur.icon };
+  return (
+    <motion.button ref={ref} type="button" onClick={onClear} title={`Turn off the lens ${name}`} aria-label={`Turn off the lens ${name}`}
+      initial={gone} animate={{ opacity: 1, scale: 1, filter: "blur(0px)", transition: unfolding ? expand : swap }} exit={{ ...gone, transition: leave }}
+      className="ml-1 grid size-8 shrink-0 place-items-center rounded-lg text-brand transition-colors hover:bg-brand/15">
+      <X className="size-4" />
+    </motion.button>
+  );
+}
+
 /** `header`: Home's header on a phone, where the app's mark is the control, with the lens's name ("All" while none is on) and a chevron beside it, so it reads as a picker. */
 /** `folded`: the desktop rail is down to its icons, so the name fades out under the clip and the off button goes. */
 export function LensSwitcher({ header = false, folded = false }: { header?: boolean; folded?: boolean }) {
   const { data: lenses = [] } = useLenses(), active = useActiveLens(), remove = useRemoveLens();
   const [form, setForm] = useState<{ lens?: Lens } | null>(null), [asking, setAsking] = useState<Lens | null>(null);
+  const [fromFold, setFromFold] = useState({ folded, unfolding: false });
+  if (fromFold.folded !== folded) setFromFold({ folded, unfolding: fromFold.folded && !folded });
   const del = (l: Lens) => {
     remove.mutate(l, { onSuccess: () => { if (active?.rec === l.rec) setActiveLens(null); }, onError: (x) => toast.error(message(x)) });
   };
   return (
     <>
-      <div className="flex items-center gap-1">
+      <div className="flex items-center">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           {header ? (
@@ -145,10 +177,10 @@ export function LensSwitcher({ header = false, folded = false }: { header?: bool
             </button>
           ) : (
             <button type="button" aria-label={active ? `Lens: ${active.name}` : "Lens: none"}
-              className={cn("flex h-8 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2.5 text-left text-sm transition-colors",
+              className={cn("flex h-8 min-w-9 flex-1 items-center gap-2.5 overflow-hidden rounded-lg px-2.5 text-left text-sm transition-colors",
                 active ? "bg-brand/15 font-semibold text-brand" : "text-dim hover:bg-muted hover:text-fg")}>
               <Focus className="size-4 shrink-0" />
-              <span className={cn("flex-1 whitespace-nowrap transition-opacity", folded ? "opacity-0" : "truncate")}>{active ? active.name : "Lens"}</span>
+              <RailLabel folded={folded} className={cn("flex-1", folded ? "overflow-hidden" : "truncate")}>{active ? active.name : "Lens"}</RailLabel>
             </button>
           )}
         </DropdownMenuTrigger>
@@ -167,12 +199,9 @@ export function LensSwitcher({ header = false, folded = false }: { header?: bool
           ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
-      {active && !header && !folded ? (
-        <button type="button" onClick={() => setActiveLens(null)} title={`Turn off the lens ${active.name}`} aria-label={`Turn off the lens ${active.name}`}
-          className="grid size-8 shrink-0 place-items-center rounded-lg text-brand transition-colors hover:bg-brand/15">
-          <X className="size-4" />
-        </button>
-      ) : null}
+      <AnimatePresence initial={false}>
+        {active && !header && !folded ? <LensClear key="clear" name={active.name} unfolding={fromFold.unfolding} onClear={() => setActiveLens(null)} /> : null}
+      </AnimatePresence>
       </div>
 
       <FormSheet open={form != null} onClose={() => setForm(null)}>{form ? <LensForm key={form.lens?.rec ?? "new"} lens={form.lens} onDone={() => setForm(null)} /> : null}</FormSheet>
