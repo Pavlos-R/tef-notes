@@ -344,7 +344,9 @@ fade and slight scale: it opens all day from the keyboard, so not the dialog's t
 State changes reuse three small pieces: `components/swap.tsx` (a label or icon swapping in place, `Turns` reserving the widest label's
 width: Save → Saving…, the note's save state, the offline count), `components/loaded.tsx` (a skeleton giving way to its content) and
 `hooks/shake.ts` (a field in error, once). The offline strip unfolds in height, the assistant's dock slides in only between `md` and
-`xl` (docked it does not move, on the Ask tab it fades), and Home's tiles glide between columns on a wide screen only.
+`xl` (docked it does not move, on the Ask tab it fades), and Home's tiles glide between columns on a wide screen only. The
+desktop rail's fold is one layout animation: the aside's width, the page beside it and every label, pill and pin inside are
+projected from their old boxes to their new ones on one spring (`hooks/rail.ts` `useRailMove`, `components/rail-label.tsx`).
 The full-screen viewers pass `data-side="bottom"` to `DialogContent` on a phone so they slide up like a sheet. The overlays' colour is
 the theme's scrim (`[data-slot$="-overlay"]` in `src/index.css`). `bun x @animate-ui/cli@latest audit src` lists what moves and what
 it costs.
@@ -352,6 +354,7 @@ it costs.
 The rest, one line each:
 - `ui/checkbox.tsx` is the animated checkbox and `components/tick-box.tsx` its round task/checklist tick (`sm`, `md`, `lg`): controlled by `checked`, a tick's write waits its linger (`hooks/linger.ts`).
 - The task list (`task-list.tsx`, `task-row.tsx`): rows enter, leave and reflow with `layout="position"` presence; a leaving row or section is inert and hands its focus on, a returning one is live again.
+- The desktop rail (`rail.tsx`, `rail-label.tsx`, `hooks/rail.ts`): folding it is a layout animation of the aside's width, its pins (`RailPin`: the mark, every icon) and words (`RailLabel`) counter-projected so none of them stretches; the page beside it takes the same projection (`layout="position"`), so its content glides under the moving edge rather than reflowing frame by frame. All of it on one spring, `useRailMove`; the words' own fade and cascade is `transition.collapseLabel` / `reveal`.
 - A swipe is a Motion value (`hooks/swipe.ts`'s `x`): the row follows the finger, and the When star and Delete button read it through `useTransform`.
 - Bottom Navigation (`tab-bar.tsx`): the phone's tab bar with its sliding highlight; the label is on `spring.slide`, as the spring's default overshoots under a blur. It does not fold on scroll (`scrollBehavior` stays `none`): the bar is already one row of icons, so folding would reclaim no height, and `--tab-bar`/`--dock-bottom` stay fixed.
 - Tile → note (`lib/morph.ts`): the clicked tile and the note's layer share the view-transition name `note-card` for that one navigation, so the box grows on `spring.morph`'s timing and its face crossfades (`transition.swap` out, `transition.reveal` in); closing shrinks it back into the tile if still on the page. Container only: the note's pictures are the editor's, drawn after the capture. The tile's own `layoutId` stays its masonry glide, with `useMoved` against doubling.

@@ -1,6 +1,6 @@
 // The brand mark: the launcher's notebook-and-tau (packages/core/src/brand.ts, the path the phone, the site and the
 // extension draw too) in the brand colour, then the wordmark.
-import { RailLabel } from "@/components/rail-label";
+import { RailLabel, RailPin } from "@/components/rail-label";
 import { MARK_PATH, MARK_VIEWBOX } from "@/core/brand";
 
 export function Mark({ className }: { className?: string }) {
@@ -15,7 +15,7 @@ export function Mark({ className }: { className?: string }) {
 export function Brand({ folded = false }: { folded?: boolean }) {
   return (
     <div className="flex items-center gap-2">
-      <Mark className="size-6 shrink-0 text-brand" />
+      <RailPin><Mark className="size-6 text-brand" /></RailPin>
       <RailLabel folded={folded} className="font-extrabold text-xl leading-none tracking-tight">TEF Notes</RailLabel>
     </div>
   );

@@ -4,8 +4,9 @@
 // at the corner (assistant/fab.tsx), and tags are Home's filter. It replaces the phone's tabs: every view is one click away. One
 // Highlight glides the view's background between the screens and Settings.
 // Folded (`[` or its last button, hooks/rail.ts) it is down to its icons: every icon keeps its place, centred in the narrow
-// rail, while the shell animates the rail's width on `transition.collapse` (shell.tsx), the words fade through a light blur in
-// step with it (rail-label.tsx), and the toggle icon swaps in place; a folded item names itself in a tooltip.
+// rail, while the shell projects the rail's width as one layout animation (shell.tsx, `useRailMove`), every pin and word inside
+// it projected with it (rail-label.tsx) so nothing is stretched, the words fade through a light blur in step with it, and the
+// toggle icon swaps in place; a folded item names itself in a tooltip.
 import { Highlight, HighlightItem } from "@animate-ui/react/primitives/effects/highlight";
 import { blur, scale, shift, spring, useShouldReduceMotion, useTempoTransition } from "@animate-ui/react/utils/motion";
 import { PanelLeftClose, PanelLeftOpen, Search, Settings } from "lucide-react";
@@ -13,12 +14,12 @@ import { AnimatePresence, motion } from "motion/react";
 import { useState, type ReactElement, type ReactNode } from "react";
 import { Brand } from "@/components/brand";
 import { LensSwitcher } from "@/components/lens-switcher";
-import { RailLabel } from "@/components/rail-label";
+import { RailLabel, RailPin } from "@/components/rail-label";
 import { RAIL_ICON } from "@/components/task-icons";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { toggleRail } from "@/hooks/rail";
+import { toggleRail, useRailMove } from "@/hooks/rail";
 import { useViews } from "@/hooks/todo";
 import { shownRail } from "@/core/prefs";
 import { usePrefs } from "@/hooks/prefs";
@@ -59,15 +60,16 @@ function FoldIcon({ folded }: { folded: boolean }) {
 }
 
 function Item({ icon, label, count, active, onClick, value, folded, order }: { icon: ReactNode; label: string; count?: number; active: boolean; onClick: () => void; value?: string; folded: boolean; order: number }) {
+  const rail = useRailMove();
   const button = (
     <Named label={label} folded={folded}>
-      <button type="button" onClick={onClick} aria-current={active ? "page" : undefined} aria-label={folded ? label : undefined}
+      <motion.button layout transition={rail} type="button" onClick={onClick} aria-current={active ? "page" : undefined} aria-label={folded ? label : undefined}
         className={cn("relative flex h-8 w-full items-center gap-2.5 overflow-hidden rounded-lg px-2.5 text-left text-sm transition-colors",
           active ? "text-accent-foreground font-semibold" : "text-dim hover:bg-muted hover:text-fg")}>
-        {icon}
+        <RailPin>{icon}</RailPin>
         <RailLabel folded={folded} order={order} className="flex-1 overflow-hidden">{label}</RailLabel>
         {count != null ? <RailLabel folded={folded} order={order} className="text-xs tabular-nums text-faint">{count}</RailLabel> : null}
-      </button>
+      </motion.button>
     </Named>
   );
   return value ? <HighlightItem value={value}>{button}</HighlightItem> : button;
@@ -91,7 +93,7 @@ export function Rail({ onSearch, onPick, fold }: { onSearch: () => void; onPick?
         <div>
           <Named label="Search" folded={folded}>
             <Button variant="outline" aria-label={folded ? "Search" : undefined} className="w-full justify-start gap-2.5 overflow-hidden rounded-full px-2.5 text-dim has-[>svg]:px-2.5" onClick={onSearch}>
-              <Search /> <RailLabel folded={folded} order={1} className="flex-1 text-left">Search</RailLabel> <RailLabel folded={folded} order={1} className="inline-flex"><Kbd>/</Kbd></RailLabel>
+              <RailPin><Search /></RailPin> <RailLabel folded={folded} order={1} className="flex-1 text-left">Search</RailLabel> <RailLabel folded={folded} order={1} className="inline-flex"><Kbd>/</Kbd></RailLabel>
             </Button>
           </Named>
         </div>
@@ -106,7 +108,7 @@ export function Rail({ onSearch, onPick, fold }: { onSearch: () => void; onPick?
         <div className="flex-1" />
         <div className="space-y-0.5 border-t border-line pt-3">
           <LensSwitcher folded={folded} order={2 + shown.length} />
-          <Item icon={<Settings className="size-4 shrink-0" />} value="settings" label="Settings" active={is({ kind: "settings" })} onClick={() => go({ kind: "settings" })} folded={folded} order={3 + shown.length} />
+          <Item icon={<Settings className="size-4" />} value="settings" label="Settings" active={is({ kind: "settings" })} onClick={() => go({ kind: "settings" })} folded={folded} order={3 + shown.length} />
           {fold == null ? null : <Item icon={<FoldIcon folded={folded} />} label={folded ? "Expand sidebar" : "Collapse sidebar"} active={false} onClick={toggleRail} folded={folded} order={4 + shown.length} />}
         </div>
       </Highlight>
