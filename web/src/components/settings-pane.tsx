@@ -1,12 +1,12 @@
 // Settings: the shell. A window lists the sections beside the page; below `md` the list is the page and a section opens over it
 // (`?section=`), as the phone's Settings tab does. Each section is a file of its own in `settings/`: appearance, layout (each
 // layout's own preferences), notes (the assistant actions, and per layout the format tools and a note's header), agent (model, which writes ask first, memory),
-// voice, reminders (Web Push on this device), tags (definitions, kept on the server), import and export, and maintenance (the
+// voice, reminders (Web Push on this device), tags (definitions, kept on the server), import and export, hotkeys (the desktop's, not on the phone), and maintenance (the
 // server, the offline copy, the version), all drawn from settings/kit.tsx. All the owner's choices are preferences on the server (hooks/prefs.ts).
 import { PageHeader } from "@/components/page-header";
 import { Highlight, HighlightItem } from "@animate-ui/react/primitives/effects/highlight";
 import { Link, useSearch } from "@tanstack/react-router";
-import { ArrowDownUp, Bell, Bot, ChevronLeft, ChevronRight, LayoutGrid, Mic, NotebookPen, Palette, Settings, Tag as TagIcon, Wrench, type LucideIcon } from "lucide-react";
+import { ArrowDownUp, Bell, Bot, ChevronLeft, ChevronRight, Keyboard, LayoutGrid, Mic, NotebookPen, Palette, Settings, Tag as TagIcon, Wrench, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useNarrow } from "@/hooks/media";
 import type { SettingsSection } from "@/lib/route-search";
@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { Agent } from "@/components/settings/agent";
 import { IconTile } from "@/components/settings/kit";
 import { Appearance } from "@/components/settings/appearance";
+import { Hotkeys } from "@/components/settings/hotkeys";
 import { ImportExport } from "@/components/settings/import-export";
 import { Layouts } from "@/components/settings/layout";
 import { Maintenance } from "@/components/settings/maintenance";
@@ -33,12 +34,16 @@ const SECTIONS = [
   { id: "reminders", label: "Reminders", about: "Notifications on this device", icon: Bell, body: Reminders },
   { id: "tags", label: "Tags", about: "Colours, descriptions", icon: TagIcon, body: Tags },
   { id: "transfer", label: "Import & export", about: "Markdown in and out", icon: ArrowDownUp, body: ImportExport },
+  { id: "hotkeys", label: "Hotkeys", about: "Keyboard shortcuts", icon: Keyboard, body: Hotkeys, desktop: true },
   { id: "maintenance", label: "Maintenance", about: "Sync, offline copy, version", icon: Wrench, body: Maintenance },
-] as const satisfies readonly { id: SettingsSection; label: string; about: string; icon: LucideIcon; body: () => ReactNode }[];
+] as const satisfies readonly { id: SettingsSection; label: string; about: string; icon: LucideIcon; body: () => ReactNode; desktop?: true }[];
+
+/** The phone's list leaves out a section only a keyboard has use for. */
+const onPhone = SECTIONS.filter((s) => !("desktop" in s));
 
 export function SettingsPane() {
   const narrow = useNarrow(), { section } = useSearch({ from: "/_app/settings" });
-  const asked = SECTIONS.find((s) => s.id === section);
+  const asked = (narrow ? onPhone : SECTIONS).find((s) => s.id === section);
   const at = asked ?? (narrow ? undefined : SECTIONS[0]);
 
   if (narrow) {
@@ -52,7 +57,7 @@ export function SettingsPane() {
           <div className="px-4 pt-1 pb-28 max-md:pb-[calc(var(--under-tabs)+1.5rem)]">
             {at ? <at.body /> : (
               <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line">
-                {SECTIONS.map(({ id, label, about, icon }) => (
+                {onPhone.map(({ id, label, about, icon }) => (
                   <li key={id}>
                     <Link to="/settings" search={{ section: id }} className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left outline-none hover:bg-muted focus-visible:bg-muted">
                       <IconTile icon={icon} tone="brand" />
