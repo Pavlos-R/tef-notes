@@ -45,7 +45,7 @@ tasks again from the note.
 Search and discuss your notes, or ask the assistant to add a task or edit a note. Select words in a note to ask about
 them, or have them rewritten in place as an edit you can undo. Buttons on a note run prompts you saved, with no chat
 to open: Tidy and Make a task come with the app, you write the rest, and you choose which sit in the note's header. Talk
-is the same assistant as a spoken conversation. Ask for a diagram and it draws it on the open
+is the same assistant as a spoken conversation. It docks beside whatever is open, or takes a page of its own with every chat titled for you. Ask for a diagram and it draws it on the open
 Excalidraw canvas, checks its own work and leaves it for you to keep. It sees the page you are on and shows changes for approval
 before saving by default. Choose your model provider, including a local model through
 Ollama. Scanned PDFs are read on your server too, so the assistant can read them and search can find their notes.
