@@ -4,6 +4,8 @@
 
 <h1 align="center">TEF Notes</h1>
 
+<!-- reviewed: 2026-12-01 -->
+
 <p align="center">
   <strong>Your notes and tasks. On your own server.</strong><br>
   Write in Markdown, link tasks to your notes, and work with an optional assistant that asks before it writes.
@@ -42,10 +44,13 @@ tasks again from the note.
 
 ### Ask an assistant that knows what is open
 
-Search and discuss your notes, or ask the assistant to add a task or edit a note. Select words in a note to ask about
-them, or have them rewritten in place as an edit you can undo. Buttons on a note run prompts you saved, with no chat
-to open: Tidy and Make a task come with the app, you write the rest, and you choose which sit in the note's header. Talk
-is the same assistant as a spoken conversation. It docks beside whatever is open, or takes a page of its own with every chat titled for you. Ask for a diagram and it draws it on the open
+Search and discuss your notes, or ask the assistant to add a task or edit a note. Chats have a dedicated full-screen
+page as well as the assistant dock, which stays beside whatever is open; titles are generated for you, can be
+regenerated from a chat's context menu, and Talk titles itself when a conversation ends. On desktop, Settings → Hotkeys
+lists the keyboard shortcuts. Select words in a note to ask about them, or have them rewritten in place as an edit you
+can undo. Buttons on a note run prompts you saved, with no chat to open: Tidy and Make a task come with the app, you
+write the rest, and you choose which sit in the note's header. Talk is the same assistant as a spoken conversation. Ask
+for a diagram and it draws it on the open
 Excalidraw canvas, checks its own work and leaves it for you to keep. It sees the page you are on and shows changes for approval
 before saving by default. Choose your model provider, including a local model through
 Ollama. Scanned PDFs are read on your server too, so the assistant can read them and search can find their notes.
