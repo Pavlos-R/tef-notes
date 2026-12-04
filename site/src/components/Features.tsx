@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, Check, ChevronDown, Circle, FileText, Globe, MousePointer2, NotebookText, PenTool, Smartphone, Sparkles, Square, Type, X } from "lucide-react";
+import { ArrowRight, BookOpen, Check, ChevronDown, Circle, FileCode, FileText, Globe, MousePointer2, NotebookText, PenTool, Smartphone, Sparkles, Square, Type, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib";
 import { THEMES, withAccent } from "@/core/theme";
@@ -187,11 +187,14 @@ const Reader = () => (
 
 const FEATURES: Feature[] = [
   {
-    title: "Notes hold everything", text: "Photos, PDFs, drawings, tables.",
+    title: "Notes hold everything", text: "Photos, PDFs, code files, drawings, tables.",
     art: (
       <div className="space-y-2">
         <Mosaic pics={["dusk", "lake", "sun"]} className="hov-mosaic h-24 rounded-xl" />
-        <span className="hov-pop inline-flex items-center gap-1.5 rounded-lg border border-line bg-card px-2 py-0.5 text-sm"><FileText className="size-4 text-brand" />boarding-passes.pdf</span>
+        <div className="flex flex-wrap gap-2">
+          <span className="hov-pop inline-flex items-center gap-1.5 rounded-lg border border-line bg-card px-2 py-0.5 text-sm"><FileText className="size-4 text-brand" />boarding-passes.pdf</span>
+          <span className="hov-pop inline-flex items-center gap-1.5 rounded-lg border border-line bg-card px-2 py-0.5 text-sm"><FileCode className="size-4 text-brand" />itinerary.json</span>
+        </div>
       </div>
     ),
   },
