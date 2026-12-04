@@ -5,6 +5,28 @@ version is one semver number for the whole repository, set by the git tag (see [
 
 ## Unreleased
 
+## 0.16.0 - 2026-12-04
+
+### Added
+
+- Code and text files (`.ts`, `.json`, `.md`, `.py`, `.sql`, `.yaml`, a Dockerfile and about 60 more kinds) can be attached
+  to a note: each shows as a card of its first lines, highlighted in your theme's colours, and opens to the whole file
+  with Copy and Download. The assistant can read them line by line.
+- `tefnotes attach <id> <file…>` adds code files and PDFs to a note from the terminal.
+- The assistant has a full-screen chat page beside the dock, and chats are titled by the assistant; right-click a chat
+  to have its title written again. Talk conversations are titled too.
+- Settings → Hotkeys lists the desktop's keyboard shortcuts.
+- A link ending `?new=1` opens a new note, and one ending `?talk=1` opens Talk already started.
+
+### Changed
+
+- The desktop sidebar opens and closes with a spring, its labels fading in one after another, and the page beside it
+  slides along instead of reflowing.
+
+### Fixed
+
+- Importing an export no longer drops a markdown file attached to a note.
+
 ## 0.15.0 - 2026-11-22
 
 ### Added
