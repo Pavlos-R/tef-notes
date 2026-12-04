@@ -17,7 +17,7 @@ test("chat saver writes versioned history over HTTP at the rev it read; the form
   const created = await pb.call(server, "collections/chats/records", pb.json("POST", { title: "Old chat", messages: [] }));
   expect(created.rev).toBe(1);
   const read = await load(server, created.id);
-  expect(read).toEqual({ rev: 1, messages: [] });
+  expect(read).toEqual({ rev: 1, messages: [], title: "Old chat" });
   const messages = [{ id: "user-question", role: "user" as const, parts: [{ type: "text" as const, text: "A saved conversation" }] }];
   const save = saver(server, created.id, read!.rev, "test-model");
   await save(messages);
