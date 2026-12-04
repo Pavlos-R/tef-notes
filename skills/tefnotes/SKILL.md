@@ -1,6 +1,6 @@
 ---
 name: tefnotes
-description: Read, search, write and organise the user's TEF Notes (notes and Things-style tasks on their self-hosted server) through the `tefnotes` CLI. Use when the user asks to find, read, add to, create or change a note, to add, list, reschedule, tick or delete a task, to link tasks to notes, or to define tags in TEF Notes, or says "my notes", "in tefnotes", "add a task".
+description: Read, search, write and organise the user's TEF Notes (notes and Things-style tasks on their self-hosted server) through the `tefnotes` CLI. Use when the user asks to find, read, add to, create or change a note, to add, list, reschedule, tick or delete a task, to link tasks to notes, to attach a code file or PDF to a note, or to define tags in TEF Notes, or says "my notes", "in tefnotes", "add a task".
 license: AGPL-3.0
 compatibility: Needs bun, a clone of the tef-notes repository (the CLI imports packages/core) and a shell that reaches the server over the user's private network.
 ---
@@ -41,6 +41,16 @@ Say something isn't in the notes only after `search` with a couple of phrasings.
   A refusal means the note moved since: `cat` again and redo the change from the new text. Never retry with the
   newer rev without re-reading.
 - Never `edit` (opens an editor). `rm <id> <rev>` deletes the note and its attachments: only when asked, by name.
+
+## Files
+
+- A code or text file (`.ts`, `.json`, `.md`, `.py`, `.sql`, `.yaml`, a Dockerfile…) or a PDF goes into a note with
+  `tefnotes attach <id> <file…>`: each is kept as it is and linked at the end of the note by its own name, and the web app
+  shows a code file as its first lines, highlighted, opening to the whole file. It prints the names stored. Attach the
+  file itself when the user wants the file kept with the note; paste a short snippet into the text (a fenced block, with
+  `append`) when it is part of what the note says.
+- A photo can't be attached from here: the web app or the phone shrinks it first. Say so.
+- The in-app assistant reads an attached file by its lines, so attach the real file rather than a summary of it.
 
 ## Drawings
 

@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join, relative, sep } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import { exportPlan, fileNameOf } from "@/core/handoff";
 import { appendToNote, COLORS, isNotePath, MEMORY, newNotePath, parseNote, reconcile, serializeNote, type Color } from "@/core/notes";
 import { recordId } from "@/core/client/ids";
@@ -14,7 +14,7 @@ import { type Remote, Conflict, landed } from "@/core/record-contracts";
 import { backlinks, linksForNextRound, linksFrom, newLink, notesOfTask, type Link, type LinkEnd } from "@/core/record-links";
 import { complete, nextOrder, newTask, patchTask, views, type Task, type TaskPatch } from "@/core/todo";
 import { sceneProblem } from "@/core/drawing";
-import { drawingName, drawingPreview, fileMarkdown, isDrawingName, linkPath, type Photo } from "@/core/photos";
+import { drawingName, drawingPreview, fileMarkdown, isDrawingName, keptFile, linkPath, type Photo } from "@/core/photos";
 import { localDay } from "@/core/days";
 import { type Server, photoUrl, serverUrl } from "@/core/server-urls";
 import { markOf, writer } from "./writes";
@@ -39,13 +39,16 @@ const HELP = `tefnotes — the notes on the server
   tefnotes put <id> <rev> [< file]  the whole file replaced, if still at <rev> (from cat)
   tefnotes edit <id>                in $EDITOR; edits made meanwhile are merged in
   tefnotes rm <id> <rev>            deleted, photos and all, if still at <rev>
+  tefnotes attach <id> <file…>      code or text files (.ts .json .md .py, a Dockerfile…) and PDFs added to the note, kept
+                                   as they are, each linked at the end by its own name; prints the names stored
+                                   (a photo goes in from the web app or the phone, which shrink it first)
   tefnotes draw <id> <file|-> [options]
                                    an Excalidraw scene (.excalidraw JSON) added to the note as a drawing, with a PNG
                                    the server draws of it; prints its name
       --label <text>               the link's text (default Drawing)   --replace <name.excalidraw>  that drawing's
                                    scene and picture replaced instead, the note's text left as it is
   tefnotes memory                   the in-app agent's memory file
-  tefnotes export <dir>             every note as <dir>/notes/<file>.md, and the photos and PDFs they link as
+  tefnotes export <dir>             every note as <dir>/notes/<file>.md, and the files they link (photos, PDFs, code) as
                                    <dir>/attachments/<note-id>/<name>: the layout the notes' own links expect
   tefnotes import <dir>             every .md under <dir> as a note (an export, or any folder of Markdown), with the
                                    files its links point at as attachments; a note whose id is taken is skipped
@@ -67,7 +70,7 @@ const HELP = `tefnotes — the notes on the server
 
 <id>: 20261005-lidl, notes/20261005-lidl.md, or "memory".
 
-TEF_NOTES_AGENT=1: every note, task and tag description written (new, append, put, edit, draw, import, add, set, done, tag,
+TEF_NOTES_AGENT=1: every note, task and tag description written (new, append, put, edit, attach, draw, import, add, set, done, tag,
 tags --write) is marked as an outside agent's: a note or task \`tainted\`, so the in-app assistant treats it like web text and
 asks before writing once it has read it; a description \`describedBy: agent\`, so it isn't taken for the owner's. Deletions,
 links and tag renames carry no mark. Coding agents run with it (skills/tefnotes).`;
@@ -152,6 +155,35 @@ async function draw(s: Server, a: string[]) {
   const r = await change(s, id!, (t) => `${t.trimEnd()}\n\n${fileMarkdown(noteId, name, label)}\n`);
   console.error(`linked at the end, rev ${r.rev}`);
   console.log(name);
+}
+
+/** `tefnotes attach`: files the note keeps as they are (core `keptFile`: code and text files, PDFs) uploaded under the names
+ *  the web app would give them, then a line linking each appended. Every file is checked before any goes up, and if the
+ *  note can't take the links the files come down again: a note never points at nothing, nor a file sits unlinked. */
+async function attach(s: Server, id: string, files: string[]) {
+  const note = await need(s, id), noteId = parseNote(note.path, note.text).id;
+  const taken = new Set((await pb.attachments.list(s, noteId)).map((p) => p.name));
+  for (const f of files) {
+    if (!existsSync(f)) die(`no file ${f}`);
+    const kept = keptFile(basename(f), taken) ?? die(`${f}: not a code, text or PDF file (a photo goes in from the web app or the phone)`);
+    if (Bun.file(f).size > kept.max) die(`${f} is over ${kept.max / 1024 / 1024} MB`);
+  }
+  const up: Photo[] = [];
+  try {
+    for (const f of files) {
+      for (;;) {
+        const name = keptFile(basename(f), taken)!.name;
+        taken.add(name);
+        try { up.push(await pb.attachments.upload(s, noteId, name, Bun.file(f))); break; } catch (e) {
+          if (!(e instanceof Conflict)) throw e;                 // a name the note took meanwhile: the next one
+        }
+      }
+    }
+    const lines = up.map((p, i) => fileMarkdown(noteId, p.name, basename(files[i]))).join("\n\n");
+    const r = await change(s, id, (t) => `${t.trimEnd()}\n\n${lines}\n`);
+    console.error(`linked at the end, rev ${r.rev}`);
+  } catch (e) { for (const p of up) await pb.attachments.remove(s, p.rec); throw e; }
+  for (const p of up) console.log(p.name);
 }
 
 /** `fn` over `items`, a few at a time: every note is a request, and a notebook is some hundreds. */
@@ -373,6 +405,7 @@ async function main(argv: string[]) {
         }
       }
     }
+    case "attach": return a.length >= 2 ? attach(s, a[0], a.slice(1)) : die("tefnotes attach <id> <file…>");
     case "draw": return draw(s, a);
     case "append": {
       const id = a[0] ?? die("tefnotes append <id> [< text]"), text = (await stdin()).trim() || die("nothing on stdin to append");

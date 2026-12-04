@@ -1,6 +1,6 @@
 # TEF Notes CLI
 
-<!-- reviewed: 2026-11-22 -->
+<!-- reviewed: 2026-12-04 -->
 
 TEF Notes from a terminal: notes and tasks, for you and for coding agents. It is the same client the web app uses (`packages/core/src/client/pocketbase.ts`), so every write is a compare-and-swap on the record's `rev`: nothing here
 overwrites an edit it has not seen. The note format and the write contract are in
@@ -50,12 +50,13 @@ or use a shell alias, `alias tefnotes='bun /path/to/cli/tefnotes.ts'`. The packa
 | `search <words…>` | Notes by their words and meaning, best first: id, title, `words`/`meaning`/`both`, snippet. The agent\'s own search (`GET /agent/search`) |
 | `new <title> [< body]` | A new note, body from stdin; prints its id |
 | `append <id> [< text]` | Adds text at the end (one line becomes a bullet) |
+| `attach <id> <file…>` | Adds code or text files (`.ts`, `.json`, `.md`, `.py`, a Dockerfile…) and PDFs to the note as they are, each linked at the end by its own name; the web app shows a code file highlighted. A photo goes in from the web app or the phone, which shrink it |
 | `draw <id> <file> [--label …] [--replace <name>]` | Adds an Excalidraw scene to the note as a drawing, with a PNG the server draws of it (needs the server's agent) |
 | `put <id> <rev> [< file]` | Replaces the whole file, if the note is still at `<rev>` |
 | `edit <id>` | Opens `$EDITOR`; edits made meanwhile are merged in |
 | `rm <id> <rev>` | Deletes the note, photos and all, if it is still at `<rev>` |
 | `memory` | The in-app agent's memory file |
-| `export <dir>` | Every note as `<dir>/notes/<file>.md`, and the photos and PDFs they link as `<dir>/attachments/<note-id>/<name>` |
+| `export <dir>` | Every note as `<dir>/notes/<file>.md`, and the files they link (photos, PDFs, code files) as `<dir>/attachments/<note-id>/<name>` |
 | `import <dir> [--dry-run] [--update]` | Every `.md` under `<dir>` as a note (an export comes back unchanged; any Markdown folder works), the files its links point at as its attachments. A note whose id is already there is skipped; `--update` writes over it at its current rev |
 | `today` | Tasks to do today (and overdue), then this evening's |
 | `tasks [view]` | `inbox` (default), `today`, `upcoming`, or `logbook`; each task line ends `about <note ids>` when it is linked to notes |
@@ -77,7 +78,7 @@ each is safe to repeat: a link already there stays, and one already gone is done
 ## Coding agents
 
 Agents drive the CLI through the [`tefnotes` skill](../skills/tefnotes/SKILL.md). They run it with `TEF_NOTES_AGENT=1`:
-every note and task they write (`new`, `append`, `put`, `edit`, `draw`, `import`, `add`, `set`, `done`) is then marked
+every note and task they write (`new`, `append`, `put`, `edit`, `attach`, `draw`, `import`, `add`, `set`, `done`) is then marked
 `tainted`, so the in-app assistant treats it like web text and asks before writing once it has read it; `draw --replace`
 marks the note before it swaps the scene. A tag description they write (`tag --about`, `tags --describe --write`) is sent
 `describedBy: "agent"`, so the server and the auto-tagger don't take it for yours. Deletions, links, attachments and tag

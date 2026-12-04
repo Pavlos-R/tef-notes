@@ -36,10 +36,10 @@ describe("exportPlan", () => {
 
 describe("importPlan", () => {
   it("takes an export back unchanged", () => {
-    const text = "---\ntitle: T\ncreated: 2026-10-05\n---\n![](../attachments/20261005-t/a.jpg)\n[doc](../attachments/20261005-t/doc.pdf)\n";
-    const [e] = importPlan([{ from: "notes/20261005-t.md", text }], new Set(["notes/20261005-t.md", "attachments/20261005-t/a.jpg", "attachments/20261005-t/doc.pdf"]), "2026-11-05");
-    expect(e).toEqual({ from: "notes/20261005-t.md", path: "notes/20261005-t.md", text, files: [
-      { from: "attachments/20261005-t/a.jpg", name: "a.jpg" }, { from: "attachments/20261005-t/doc.pdf", name: "doc.pdf" }] });
+    const text = "---\ntitle: T\ncreated: 2026-10-05\n---\n![](../attachments/20261005-t/a.jpg)\n[doc](../attachments/20261005-t/doc.pdf)\n[App.ts](../attachments/20261005-t/app.ts)\n[README.md](../attachments/20261005-t/readme.md)\n";
+    const at = ["a.jpg", "doc.pdf", "app.ts", "readme.md"].map((n) => `attachments/20261005-t/${n}`);
+    const [e] = importPlan([{ from: "notes/20261005-t.md", text }], new Set(["notes/20261005-t.md", ...at]), "2026-11-05");
+    expect(e).toEqual({ from: "notes/20261005-t.md", path: "notes/20261005-t.md", text, files: at.map((from) => ({ from, name: from.slice(from.lastIndexOf("/") + 1) })) });
   });
   it("names a plain file by its slug, gives it frontmatter and moves its files under it", () => {
     const files = new Set(["Trips/Πάρος 2025.md", "Trips/img/one.png", "img/one.png", "x.md"]);

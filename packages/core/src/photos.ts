@@ -2,6 +2,7 @@
 // phone photo is 3-5 MB, this a few hundred KB), named for the moment it was added, shown in the body as an image
 // line. A PDF: kept as it is under its own (cleaned) name, shown as a link whose text is that name. A drawing: the
 // web app's Excalidraw scene, kept beside a PNG preview of it, shown as a link to the scene.
+import { codeName, isCode, MAX_CODE } from "./code-files";
 import { ATTACHMENTS, slugify } from "./notes";
 
 /** A file's record in `attachments`: which note, its name in the body, the stored file. */
@@ -75,7 +76,15 @@ export function pdfName(original: string, taken: ReadonlySet<string>): string {
   return n;
 }
 
-/** The body's line for a PDF or a drawing: a link to it, its original name as the text. A drawing's PNG preview is never linked. */
+/** A file a note keeps as it is, a code or text file (code-files.ts) or a PDF: the name it is stored under (`taken`: the
+ *  note's names already) and the largest it may be; null for any other file (a photo is downscaled first, under photoName). */
+export function keptFile(original: string, taken: ReadonlySet<string>): { name: string; max: number } | null {
+  if (isCode(original)) return { name: codeName(original, taken), max: MAX_CODE };
+  if (isPdf(original)) return { name: pdfName(original, taken), max: MAX_PDF };
+  return null;
+}
+
+/** The body's line for a PDF, a code file or a drawing: a link to it, its original name as the text. A drawing's PNG preview is never linked. */
 export const fileMarkdown = (noteId: string, name: string, label: string) =>
   `[${label.replace(/[[\]\\]/g, "\\$&")}](../${linkPath(noteId, name)})`;
 

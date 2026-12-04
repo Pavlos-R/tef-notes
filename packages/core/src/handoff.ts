@@ -101,11 +101,12 @@ export function importPlan(notes: { from: string; text: string }[], files: Set<s
     const out: ImportEntry["files"] = [], names = new Map<string, string>();
     const body = n.text.replace(LINK, (all, open: string, target: string, close: string) => {
       const raw = target.startsWith("<") ? target.slice(1, -1) : target;
-      if (SCHEME.test(raw) || raw.startsWith("#") || /\.md(#.*)?$/i.test(raw)) return all;
+      if (SCHEME.test(raw) || raw.startsWith("#")) return all;
       let dec = raw;
       try { dec = decodeURIComponent(raw); } catch { /* a stray % */ }
       const at = normal(dec.startsWith("/") ? dec : dir + dec);
-      if (at == null || !files.has(at)) return all;
+      // A link to another .md is a link to a note, left as it is; one under attachments/ is a markdown file a note keeps
+      if (at == null || !files.has(at) || (/\.md$/i.test(at) && !at.startsWith(ATTACHMENTS))) return all;
       let name = names.get(at);
       if (!name) {
         const file = fileNameOf(at).replace(/[/\\]/g, "_"), dot = file.lastIndexOf("."), used = new Set(names.values());

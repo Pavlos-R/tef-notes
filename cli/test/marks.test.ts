@@ -30,6 +30,8 @@ async function scenario(agent: boolean) {
     writeFileSync(editor, '#!/bin/sh\necho "an edit" >> "$1"\n');
     chmodSync(editor, 0o755);
     writeFileSync(join(root, "scene.excalidraw"), SCENE);
+    writeFileSync(join(root, "App Main.ts"), "export const a = 1;\n");
+    writeFileSync(join(root, "README.md"), "# Read me\n");
     mkdirSync(join(root, "md"));
     writeFileSync(join(root, "md/imported.md"), "# Imported\n\n![pic](pic.png)\n");
     writeFileSync(join(root, "md/pic.png"), "png");
@@ -52,6 +54,8 @@ async function scenario(agent: boolean) {
     await run("edit", ["edit", id]);
     const drawn = await run("draw", ["draw", id, "scene.excalidraw", "--label", "Flow"]);
     await run("draw --replace", ["draw", id, "scene.excalidraw", "--replace", drawn]);
+    const attached = await run("attach", ["attach", id, "App Main.ts", "README.md"]);
+    expect(attached.split("\n")).toEqual(["app-main.ts", "readme.md"]);
     await run("import", ["import", join(root, "md")]);
     writeFileSync(join(root, "md/imported.md"), "# Imported\n\n![pic](pic.png)\n\nchanged\n");
     await run("import --update", ["import", join(root, "md"), "--update"]);
@@ -85,7 +89,7 @@ describe("TEF_NOTES_AGENT=1", () => {
   test("each command that writes content wrote it", () => {
     for (const [name, collection, method] of [
       ["new", "notes", "POST"], ["append", "notes", "PATCH"], ["put", "notes", "PATCH"], ["edit", "notes", "PATCH"],
-      ["draw", "notes", "PATCH"], ["import", "notes", "POST"], ["import --update", "notes", "PATCH"],
+      ["draw", "notes", "PATCH"], ["attach", "notes", "PATCH"], ["import", "notes", "POST"], ["import --update", "notes", "PATCH"],
       ["add", "tasks", "POST"], ["set", "tasks", "PATCH"], ["done", "tasks", "PATCH"], ["done", "tasks", "POST"],
       ["tag new", "tags", "POST"], ["tag about", "tags", "PATCH"], ["tags --describe --write", "tags", "PATCH"],
     ] as const) expect(has(r.steps, name).some((w) => w.collection === collection && w.method === method), `${name}: ${method} ${collection}`).toBe(true);

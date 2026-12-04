@@ -2,9 +2,9 @@
 // drop (or drawn).
 import { queryOptions, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
-import { CODE_ACCEPT, codeName, isCode, MAX_CODE } from "@/core/code-files";
+import { CODE_ACCEPT, isCode } from "@/core/code-files";
 import { noteIdOf, rewriteImagePaths } from "@/core/notes";
-import { drawingName, drawingPreview, fileMarkdown, MAX_PDF, PDF, pdfName, photoMarkdown, photoName } from "@/core/photos";
+import { drawingName, drawingPreview, fileMarkdown, isPdf, keptFile, PDF, photoMarkdown, photoName } from "@/core/photos";
 import { Conflict } from "@/core/record-contracts";
 import { downscale } from "@/lib/picture";
 import * as photos from "@/services/photos";
@@ -68,13 +68,11 @@ export async function addFiles(qc: QueryClient, path: string, files: File[]): Pr
   const at = await landed(path), noteId = noteIdOf(at);
   const taken = new Set((await photos.list(noteId)).map((p) => p.name)), lines: string[] = [];
   for (const f of mine) {
-    if (isCode(f.name)) {
-      if (f.size > MAX_CODE) throw new Error(`${f.name} is over ${MAX_CODE / 1024 / 1024} MB.`);
-      const name = await putUnder(noteId, taken, () => codeName(f.name, taken), f);
-      lines.push(fileMarkdown(noteId, name, f.name));
-    } else if (f.type === PDF) {
-      if (f.size > MAX_PDF) throw new Error(`${f.name} is over ${MAX_PDF / 1024 / 1024} MB.`);
-      const name = await putUnder(noteId, taken, () => pdfName(f.name, taken), f);
+    // A PDF is known by its type too: a phone's picker may hand one over under a name without `.pdf`
+    const original = f.type === PDF && !isPdf(f.name) ? `${f.name}.pdf` : f.name, kept = keptFile(original, taken);
+    if (kept) {
+      if (f.size > kept.max) throw new Error(`${f.name} is over ${kept.max / 1024 / 1024} MB.`);
+      const name = await putUnder(noteId, taken, () => keptFile(original, taken)!.name, f);
       lines.push(fileMarkdown(noteId, name, f.name));
     } else {
       const name = await putUnder(noteId, taken, () => photoName(Date.now(), taken), await downscale(f));
