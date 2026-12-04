@@ -33,7 +33,7 @@ import { useNoteOut } from "@/hooks/note-out";
 import { useKeyboard } from "@/hooks/keyboard";
 import { useNarrow } from "@/hooks/media";
 import { useNow } from "@/hooks/now";
-import { attachable, useAddFiles } from "@/hooks/photos";
+import { ATTACHABLE, attachable, useAddFiles } from "@/hooks/photos";
 import { noteHref, useNav } from "@/lib/nav";
 import { ms } from "@/lib/search";
 import { noteScroll } from "@/lib/scroll";
@@ -68,7 +68,7 @@ export function NotePane({ n, leading, onNote, onGone }: { n: NoteRec; leading?:
   /** Lines of markdown (files already uploaded) into the body at the cursor: one to a paragraph in the editor. */
   const place = (md: string) => { editor.current?.insertMarkdown(md.split("\n").join("\n\n")); };
 
-  /** Photos and PDFs into the body at the cursor, uploaded first: a body never points at nothing. */
+  /** Photos, PDFs and code files into the body at the cursor, uploaded first: a body never points at nothing. */
   const attach = async (files: File[]) => {
     if (!files.some(attachable)) return;
     setUploading(true);
@@ -120,7 +120,7 @@ export function NotePane({ n, leading, onNote, onGone }: { n: NoteRec; leading?:
         <div className="flex-1" />
         {uploading ? <Loader2 className="mr-1 size-4 animate-spin text-dim" /> : null}
         <MicButton variant="bar" onText={(t) => ed?.insertText(t)} />
-        <input ref={file} type="file" accept="image/*,application/pdf" multiple hidden onChange={(e) => { void attach([...(e.target.files ?? [])]); e.target.value = ""; }} />
+        <input ref={file} type="file" accept={ATTACHABLE} multiple hidden onChange={(e) => { void attach([...(e.target.files ?? [])]); e.target.value = ""; }} />
         <NoteHeaderActions pinned={!!note.pinned} archived={!!note.archived} color={note.color} saveVerb={out.verb} running={running ? runs.run?.meta.action.id ?? null : null}
           onFile={() => file.current?.click()} onDraw={() => { void openDrawing(note.id, null); }} onPin={() => { void flag({ pinned: !note.pinned }); }}
           onAsk={() => { void sendOut("ask"); }} onSave={() => { void sendOut("save"); }} onColor={(color) => { void flag({ color }); }}

@@ -23,5 +23,5 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["sw", "../packages/core/src/push.ts", "../packages/core/src/share-stash.ts", "../packages/core/src/share-target.ts"]
+  "include": ["sw", "src/lib/grammar-chunks.ts", "../packages/core/src/push.ts", "../packages/core/src/share-stash.ts", "../packages/core/src/share-target.ts"]
 }

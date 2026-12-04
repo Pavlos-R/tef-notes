@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react";
 import { execFileSync } from "node:child_process";
 import { defineConfig, type ProxyOptions } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
+import { GRAMMAR, GRAMMARS } from "./src/lib/grammar-chunks";
 import { boot } from "./vite-boot";
 import { editorIcons } from "./vite-icons";
 import { alias, at, identity, theme } from "./vite-shared";
@@ -33,6 +34,8 @@ export default defineConfig({
       includeAssets: ["icon.png"],
       injectManifest: {
         globPatterns: ["**/*.{js,css,html,woff2,ttf,png,svg}"],
+        // The highlighter's grammars (src/lib/highlight.ts) are 5 MB: each is cached the first time it is used (sw/sw.ts), not on install
+        globIgnores: [`${GRAMMARS}**`],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
       },
     }),
@@ -52,5 +55,9 @@ export default defineConfig({
     fs: { allow: [at("..")] },
     proxy: process.env.TEF_NOTES_SERVER ? Object.fromEntries(["/api", "/agent"].map((p) => [p, proxied(process.env.TEF_NOTES_SERVER!)])) : undefined,
   },
-  build: { outDir: "dist", emptyOutDir: true },
+  build: {
+    outDir: "dist", emptyOutDir: true,
+    // A chunk of shiki's grammars alone goes under GRAMMARS, so the service worker can tell them apart
+    rolldownOptions: { output: { chunkFileNames: (c) => (c.moduleIds.length && c.moduleIds.every((id) => GRAMMAR.test(id)) ? `${GRAMMARS}[name]-[hash].js` : "assets/[name]-[hash].js") } },
+  },
 });

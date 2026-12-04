@@ -1,6 +1,8 @@
-// A note's photos, PDFs and drawings as URLs for the preview, and new ones added from a file pick, a paste or a drop (or drawn).
+// A note's photos, PDFs, code files and drawings as URLs for the preview, and new ones added from a file pick, a paste or a
+// drop (or drawn).
 import { queryOptions, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
+import { CODE_ACCEPT, codeName, isCode, MAX_CODE } from "@/core/code-files";
 import { noteIdOf, rewriteImagePaths } from "@/core/notes";
 import { drawingName, drawingPreview, fileMarkdown, MAX_PDF, PDF, pdfName, photoMarkdown, photoName } from "@/core/photos";
 import { Conflict } from "@/core/record-contracts";
@@ -35,8 +37,12 @@ export function useResolveImage(noteId: string, body: string): (src: string) => 
   }, [byName, noteId]);
 }
 
-/** Images and PDFs are what a note takes; anything else pasted or dropped is left alone. */
-export const attachable = (f: File) => f.type.startsWith("image/") || f.type === PDF;
+/** Images, PDFs and code files are what a note takes; anything else pasted or dropped is left alone. A code file is known by
+ *  its name: `File.type` calls a `.ts` a video, and most others nothing. */
+export const attachable = (f: File) => isCode(f.name) || f.type.startsWith("image/") || f.type === PDF;
+
+/** What a file picker for a note offers. */
+export const ATTACHABLE = `image/*,${PDF},${CODE_ACCEPT}`;
 
 /** Up under the first free name `next` offers: one the server has already (Conflict) is taken, ask for another. */
 async function putUnder(noteId: string, taken: Set<string>, next: () => string, blob: Blob): Promise<string> {
@@ -53,7 +59,7 @@ async function putUnder(noteId: string, taken: Set<string>, next: () => string, 
 const refreshed = (qc: QueryClient, noteId: string) =>
   Promise.all([qc.invalidateQueries({ queryKey: listKey(noteId) }), qc.invalidateQueries({ queryKey: ALL_PHOTOS })]);
 
-/** Uploads the images and PDFs among `files` to the note at `path`, once it is on the server (`landed`: a note made here goes
+/** Uploads the images, PDFs and code files among `files` to the note at `path`, once it is on the server (`landed`: a note made here goes
  *  up first, so its files are filed under the id it keeps); resolves to the note's path there and the body lines that show
  *  them. */
 export async function addFiles(qc: QueryClient, path: string, files: File[]): Promise<{ path: string; lines: string }> {
@@ -62,7 +68,11 @@ export async function addFiles(qc: QueryClient, path: string, files: File[]): Pr
   const at = await landed(path), noteId = noteIdOf(at);
   const taken = new Set((await photos.list(noteId)).map((p) => p.name)), lines: string[] = [];
   for (const f of mine) {
-    if (f.type === PDF) {
+    if (isCode(f.name)) {
+      if (f.size > MAX_CODE) throw new Error(`${f.name} is over ${MAX_CODE / 1024 / 1024} MB.`);
+      const name = await putUnder(noteId, taken, () => codeName(f.name, taken), f);
+      lines.push(fileMarkdown(noteId, name, f.name));
+    } else if (f.type === PDF) {
       if (f.size > MAX_PDF) throw new Error(`${f.name} is over ${MAX_PDF / 1024 / 1024} MB.`);
       const name = await putUnder(noteId, taken, () => pdfName(f.name, taken), f);
       lines.push(fileMarkdown(noteId, name, f.name));

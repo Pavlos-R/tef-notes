@@ -151,6 +151,8 @@ describe("drawnOver: a last line with no caret line of its own gets a paragraph 
     expect(drawnOver(first("https://example.com/a"))).toBe(true);
     expect(drawnOver(first("![a](photo.jpg)"))).toBe(true);
     expect(drawnOver(first("[doc.pdf](/api/files/attachments/n1/doc.pdf)"))).toBe(true);
+    expect(drawnOver(first("[App.ts](../attachments/n1/app.ts)"))).toBe(true);
+    expect(drawnOver(first("[notes.md](../attachments/n1/notes.md)"))).toBe(true);
     expect(drawnOver(first("see https://example.com/a"))).toBe(false);
     expect(drawnOver(first("plain words"))).toBe(false);
   });

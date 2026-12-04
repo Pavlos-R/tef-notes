@@ -1,6 +1,6 @@
 # Architecture
 
-<!-- reviewed: 2026-11-22 -->
+<!-- reviewed: 2026-12-04 -->
 
 How TEF Notes fits together: the pieces, the note format, the write contract, tasks, links, and the server's jobs. For setup see
 [README.md](README.md) and the module READMEs.
@@ -67,6 +67,11 @@ Body in GitHub-flavored markdown: links, `- [ ]` checkboxes, bullets, tables, co
 - A PDF is a record in the same collection, kept as it is (max 25 MB), named by the slug of its filename. The body links
   it as `[original name.pdf](../attachments/<note-id>/<name>.pdf)`. The editors draw that link as a file chip and open
   the PDF in a viewer (a pdf.js page).
+- A code or text file (`.ts`, `.json`, `.md`, `.py`, a Dockerfile…: `packages/core/src/code-files.ts` decides by name,
+  max 2 MB) is linked the same way, under the slug of its name with its own extension. The server takes it when its bytes
+  sniff as text (`1795900000_code_files.js`); a binary under a code name is refused. The web editor draws it as a card of
+  its first lines, coloured in the theme's colours (shiki, `web/src/lib/highlight.ts`), and opens the whole file in a viewer
+  with Copy and Download. The agent's `read_attachment` reads it by numbered lines, tainting like a PDF.
 - A drawing is an Excalidraw scene, `<name>.excalidraw` (JSON), stored with a `<name>.png` preview beside it. The body
   links only the scene, as a PDF is linked. The web app opens it in Excalidraw on a layer over the note, the assistant's
   dock beside it (a lazy chunk; a save replaces both files, a new drawing's first save links it into the note). The agent draws on the open canvas with the `draw` UI tool: its shapes land unsaved and

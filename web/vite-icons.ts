@@ -7,7 +7,7 @@
 import { icons } from "lucide";
 import type { Plugin } from "vite";
 
-const EDITOR_ICONS = ["BookOpen", "Copy", "FileText", "ImageOff", "Link", "Shapes", "Sparkles", "Trash"] as const;
+const EDITOR_ICONS = ["BookOpen", "Copy", "FileCode", "FileText", "ImageOff", "Link", "Shapes", "Sparkles", "Trash"] as const;
 
 const kebab = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
 

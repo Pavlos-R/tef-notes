@@ -9,6 +9,7 @@ import { NoteService } from "../src/application/notes";
 import { BACKOFF_MS, Ocr, Unready, useOcr, type Reader } from "../src/ocr";
 import { allPdfs, pageRange, pages, pagesRoute, preview, PREVIEW_CHARS, readNow, readScans, thumbRoute } from "../src/pdfs";
 import { TaskService } from "../src/application/todo";
+import { lineRange } from "../src/code-files";
 import { tools } from "../src/tools";
 import { fakePb } from "./fake-pb";
 import { makePdf } from "./pdf";
@@ -75,9 +76,19 @@ describe("pdfs", () => {
     const r = await run("read_attachment", { path: PATH, name: "lease.pdf", from: 3 });
     expect(r).toMatchObject({ name: "lease.pdf", pages: 4, from: 3, to: 4 });
     expect(r.text).toBe("--- page 3 ---\nPage three keys\n\n--- page 4 ---\nPage four signed");
-    expect(await run("read_attachment", { path: PATH, name: "nope.pdf" })).toEqual({ error: `${PATH} has no PDF nope.pdf. It has: lease.pdf.` });
+    expect(await run("read_attachment", { path: PATH, name: "nope.pdf" })).toEqual({ error: `${PATH} has no file nope.pdf. It has: lease.pdf.` });
     expect(await run("read_attachment", { path: PATH, name: "lease.pdf", from: 9 })).toEqual({ error: "lease.pdf has 4 pages." });
     expect(await run("read_attachment", { path: "notes/none.md", name: "lease.pdf" })).toEqual({ error: "No note notes/none.md." });
+  });
+
+  it("read_attachment reads a code file's lines, numbered, a range and at the cap", async () => {
+    pb.attach(id, "app.ts", new TextEncoder().encode("const a = 1;\nconst b = 2;\nexport { a, b };\n"));
+    expect(await run("read_attachment", { path: PATH, name: "app.ts" })).toEqual({ name: "app.ts", lines: 3, from: 1, to: 3, text: "1| const a = 1;\n2| const b = 2;\n3| export { a, b };" });
+    expect(await run("read_attachment", { path: PATH, name: "app.ts", from: 2, to: 2 })).toEqual({ name: "app.ts", lines: 3, from: 2, to: 2, text: "2| const b = 2;" });
+    expect(await run("read_attachment", { path: PATH, name: "app.ts", from: 4 })).toEqual({ error: "app.ts has 3 lines." });
+    expect(await run("read_attachment", { path: PATH, name: "nope.py" })).toEqual({ error: `${PATH} has no file nope.py. It has: lease.pdf, app.ts.` });
+    expect(lineRange("aaaa\nbbbb\ncccc", 1, 9, 15)).toEqual({ text: "1| aaaa\n2| bbbb", lines: 3, to: 2, cut: true });
+    expect(lineRange("x".repeat(50), 1, 9, 10)).toEqual({ text: "1| xxxxxxx", lines: 1, to: 1, cut: true });
   });
 
   it("taints the chat once a PDF was read", () => {

@@ -4,7 +4,7 @@
 
 <h1 align="center">TEF Notes</h1>
 
-<!-- reviewed: 2026-12-01 -->
+<!-- reviewed: 2026-12-04 -->
 
 <p align="center">
   <strong>Your notes and tasks. On your own server.</strong><br>
@@ -32,7 +32,7 @@
 
 ### Capture what you want to keep
 
-Write Markdown notes with checkboxes, tables and code. Add photos, PDFs and Excalidraw drawings. Save pages and
+Write Markdown notes with checkboxes, tables and code. Add photos, PDFs, code files (shown highlighted) and Excalidraw drawings. Save pages and
 pictures with the Chrome clipper, and open articles in a distraction-free Reader view. Or say it: a mic wherever you type
 turns speech into text through Fish Audio, with your own key; the server keeps no recording.
 

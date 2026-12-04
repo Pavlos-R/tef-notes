@@ -164,6 +164,31 @@ test("attachments: multipart, exact download, name uniqueness and note deletion 
   expect(await pb.attachments.list(s, otherOwner)).toEqual([]);
 });
 
+test("attachments: code and text files are taken by what their bytes are, a binary one under a code name refused", async () => {
+  const n = await note(), owner = n.path.slice(6, -3);
+  const files: Record<string, string> = {
+    "app.ts": "export const a: number = 1;\n",
+    "data.json": "{\"a\": [1, 2]}\n",
+    "readme.md": "# Title\n\nText.\n",
+    "run.py": "#!/usr/bin/env python3\nprint('hi')\n",
+    "deploy.sh": "#!/bin/sh\necho hi\n",
+    "page.html": "<!doctype html><html><body>hi</body></html>\n",
+    "feed.xml": "<?xml version=\"1.0\"?><a><b/></a>\n",
+    "rows.csv": "a,b,c\n1,2,3\n4,5,6\n",
+    "dockerfile": "FROM alpine\nRUN echo hi\n",
+    "ελληνικά.txt": "Γειά σου κόσμε\n",
+  };
+  for (const [name, text] of Object.entries(files)) {
+    const up = await pb.attachments.upload(s, owner, name, new Blob([text]));
+    const res = await fetch(photoUrl(s, up));
+    expect(await res.text(), name).toBe(text);
+    expect(res.headers.get("content-disposition"), name).toStartWith("attachment");
+  }
+  const binary = new Blob([new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0, 0xff, 0xfe, 0, 1])]);
+  await expect(pb.attachments.upload(s, owner, "fake.ts", binary)).rejects.toThrow();
+  await pb.remove(s, n);
+});
+
 test("search: a typed % or _ matches itself, not any text (PocketBase reads a bare % as a pattern)", async () => {
   const percent = await pb.create(s, recordId(), `notes/${id()}.md`, "# Hit\nzqprice 100% sure\n");
   const wild = await pb.create(s, recordId(), `notes/${id()}.md`, "# Miss\nzqprice 100 sure\n");

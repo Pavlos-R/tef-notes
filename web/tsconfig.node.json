@@ -19,5 +19,5 @@
     "noUnusedParameters": true,
         "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "vite-shared.ts", "vite-icons.ts"]
+  "include": ["vite.config.ts", "vite-shared.ts", "vite-icons.ts", "src/lib/grammar-chunks.ts"]
 }

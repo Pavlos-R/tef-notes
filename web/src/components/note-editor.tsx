@@ -1,19 +1,21 @@
 // The note body, edited as it reads: the editor module (src/editor) in a React shell. The shell owns nothing of the
 // note: the body comes in as markdown and goes out as markdown; the draft hook saves it. The format tools live in the
 // note pane's bar (format-tools.tsx); the shell hands the editor up to it. A click on a photo opens the lightbox, on a
-// PDF chip the PDF viewer, on a drawing chip the pane's drawing dialog (`onDrawing`).
+// PDF chip the PDF viewer, on a code file's the code viewer, on a drawing chip the pane's drawing dialog (`onDrawing`).
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { Lightbox, type LightboxItem } from "@/components/lightbox";
 import { Reader } from "@/components/reader";
+import { CodeViewer } from "@/components/code-viewer";
 import { PdfViewer } from "@/components/pdf-viewer";
 import { attachmentLink } from "@/core/photos";
 import { noteIdOf } from "@/core/notes";
 import { noteLinkPath } from "@/core/hyperlinks";
 import { pdfPages } from "@/core/client/pocketbase";
 import { pdfThumbUrl } from "@/core/server-urls";
-import { createEditor, isDrawingLink, type Editor } from "@/editor";
+import { createEditor, isCodeLink, isDrawingLink, type Editor } from "@/editor";
 import { useResolveImage } from "@/hooks/photos";
+import { codeHead } from "@/lib/code-files";
 import { previewQuery } from "@/hooks/previews";
 import { summarize } from "@/services/summary";
 
@@ -45,7 +47,8 @@ export function NoteEditor({ noteId, markdown, onChange, onFiles, onNote, onDraw
   const resolve = useResolveImage(noteId, markdown);
   const resolveRef = useRef(resolve), props = useRef({ onChange, onFiles, onNote, onDrawing, onEditor, onTainted }), opened = useRef(markdown), sent = useRef(markdown);
   const [pictures, setPictures] = useState<{ items: LightboxItem[]; index: number | null }>({ items: [], index: null });
-  const [pdf, setPdf] = useState<{ url: string; name: string } | null>(null);
+  // The file open in a viewer: a PDF or a code file
+  const [file, setFile] = useState<{ url: string; name: string; code: boolean } | null>(null);
   const [reading, setReading] = useState<string | null>(null);
 
   // What the editor's callbacks read, kept current
@@ -58,13 +61,14 @@ export function NoteEditor({ noteId, markdown, onChange, onFiles, onNote, onDraw
       resolveImage: (src) => resolveRef.current(src),
       pdfPage: (href) => { const a = attachmentLink(href); return a ? pdfThumbUrl({ url: location.origin }, a.noteId, a.name, "sharp") : null; },
       pdfPages: async (href) => { const a = attachmentLink(href); return a ? pdfPages({ url: location.origin }, a.noteId, a.name) : null; },
+      codeHead: async (href) => { const a = attachmentLink(href), url = resolveRef.current(href); return a && url ? codeHead(url, a.name) : null; },
       onChange: (md) => { sent.current = md; props.current.onChange(md); },
       onFiles: (files) => props.current.onFiles(files),
       onFile: (href) => {
         const a = attachmentLink(href);
         if (isDrawingLink(href) && a) { props.current.onDrawing(a.name); return; }
         const url = resolveRef.current(href);
-        if (url && a) setPdf({ url, name: a.name });
+        if (url && a) setFile({ url, name: a.name, code: isCodeLink(href) });
       },
       onImage: (src) => {
         // The pictures the server has (a placeholder isn't one), the clicked one first in view
@@ -108,7 +112,8 @@ export function NoteEditor({ noteId, markdown, onChange, onFiles, onNote, onDraw
     <>
       <div ref={host} />
       <Lightbox items={pictures.items} index={pictures.index} onIndex={(index) => setPictures((p) => ({ ...p, index }))} />
-      <PdfViewer url={pdf?.url ?? null} name={pdf?.name ?? ""} onClose={() => setPdf(null)} />
+      <PdfViewer url={file && !file.code ? file.url : null} name={file?.name ?? ""} onClose={() => setFile(null)} />
+      <CodeViewer url={file?.code ? file.url : null} name={file?.name ?? ""} onClose={() => setFile(null)} />
       <Reader url={reading} onClose={() => setReading(null)} onNote={(id) => { setReading(null); props.current.onNote(id); }} />
     </>
   );

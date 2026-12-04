@@ -61,7 +61,7 @@ const LABEL: Record<ToolName, string> = {
   show_items: "Showing what it found",
   show_day: "Showing a day", show_week: "Showing a week", show_review: "Reviewing your week", show_quote: "Quoting a note", show_link: "Showing a link",
   show_lens: "Previewing a lens", show_tasks: "Laying out tasks", show_notes: "Gathering notes", show_drawing: "Showing a drawing", read_drawing: "Looking at a drawing", find_free_slots: "Finding free time",
-  diagram_guide: "Reading how to lay out a diagram", read_attachment: "Reading a PDF", read_image: "Looking at a picture", read_page: "Reading a page",
+  diagram_guide: "Reading how to lay out a diagram", read_attachment: "Reading a file", read_image: "Looking at a picture", read_page: "Reading a page",
   search_notes: "Searching your notes", list_notes: "Listing your notes", list_tags: "Reading your tags", read_note: "Reading a note",
   create_note: "New note", append_to_note: "Adding to a note", rewrite_note: "Rewriting a note", summarise_links: "Summarising links", set_note_flags: "Changing a note's flags", delete_note: "Deleting a note",
   attach_file: "Filing an attachment", update_memory: "Memory", web_search: "Searching the web", read_url: "Reading a page",

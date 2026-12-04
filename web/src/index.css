@@ -212,14 +212,14 @@
   .pm-editor .pm-image img { @apply block h-auto w-auto max-w-full cursor-zoom-in rounded-xl object-contain; max-height: min(70vh, 125vw); }
   /* The Delete button on a picture's corner (src/editor/views.ts `cornerDelete`): a photo's, a PDF's first page's, a drawing's.
      A small bare trash on a faint disc, top right. Always there on a touch screen; with a mouse, only while the pointer is on the picture. */
-  .pm-editor :is(.pm-image, .pdf-page, .drawing-page) { @apply relative; }
+  .pm-editor :is(.pm-image, .pdf-page, .drawing-page, .code-page) { @apply relative; }
   .pm-editor .pm-corner-delete { @apply absolute right-1.5 top-1.5 flex size-6 cursor-pointer select-none items-center justify-center rounded-full bg-bg/60 text-dim backdrop-blur-sm transition hover:text-destructive focus-visible:outline-2 focus-visible:outline-brand/60; }
   .pm-editor .pm-corner-delete::before { content: ""; @apply block size-3.5 shrink-0 bg-current; mask: var(--tool-icon) center / contain no-repeat; }
   /* Small to the eye, a finger's width to the touch */
   .pm-editor .pm-corner-delete::after { content: ""; @apply absolute -inset-2; }
   @media (hover: hover) {
     .pm-editor .pm-corner-delete { @apply opacity-0; }
-    .pm-editor :is(.pm-image, .pdf-page, .drawing-page):hover .pm-corner-delete, .pm-editor .pm-corner-delete:focus-visible { @apply opacity-100; }
+    .pm-editor :is(.pm-image, .pdf-page, .drawing-page, .code-page):hover .pm-corner-delete, .pm-editor .pm-corner-delete:focus-visible { @apply opacity-100; }
   }
   .pm-editor .pm-image-missing { @apply flex min-h-24 w-56 max-w-full items-center justify-center gap-2 rounded-xl border border-dashed border-line px-3 py-4 text-faint text-xs leading-snug; }
   .pm-editor .pm-image-missing::before {
@@ -298,11 +298,20 @@
   .md .drawing-chip, .md a.drawing-chip {
     --chip-icon: var(--icon-shapes);
   }
+  .md .code-chip, .md a.code-chip {
+    --chip-icon: var(--icon-file-code);
+  }
   .md .file-chip::before { content: ""; @apply mr-1.5 inline-block size-4 bg-brand align-[-3px]; mask: var(--chip-icon) center / contain no-repeat; }
   .pm-editor .drawing-page { @apply mb-1.5 block w-fit max-w-full cursor-pointer overflow-hidden rounded-lg border border-line; }
   .pm-editor .drawing-page img { @apply block h-auto max-h-[70vh] w-auto max-w-full dark:hue-rotate-180 dark:invert-[0.93]; }
   .pm-editor .pdf-page { @apply relative mb-1.5 block cursor-pointer; }
   .pm-editor .pdf-page img { @apply block h-auto w-full max-h-[70vh] rounded-lg border border-line bg-card object-contain object-top; }
+  /* A code file's card above its chip: its first lines, cut off under a fade into the card, its line count on the corner. */
+  .pm-editor .code-page { @apply relative mb-1.5 block max-h-80 cursor-pointer overflow-hidden rounded-lg border border-line bg-card; }
+  .pm-editor .code-page[hidden] { display: none; }
+  .pm-editor .code-page::after { content: ""; @apply pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-linear-to-t from-card to-transparent; }
+  .pm-editor .code-page .code-lines { @apply overflow-hidden whitespace-pre; }
+  .pm-editor .code-page .pdf-count { @apply z-10; }
   .pm-editor .pdf-count { @apply absolute right-2 bottom-2 rounded-md bg-fg/75 px-2 py-0.5 text-xs font-medium text-bg; }
   .prosemirror-dropcursor-block, .prosemirror-dropcursor-inline { @apply bg-brand; }
   .ProseMirror-gapcursor { @apply pointer-events-none absolute m-0 hidden; }
@@ -428,3 +437,28 @@
 @keyframes vt-out { to { opacity: 0; } }
 @keyframes vt-rise { from { transform: translateY(100%); } }
 @keyframes vt-sink { to { transform: translateY(100%); } }
+
+/* Code coloured (src/lib/highlight.ts): shiki's CSS-variables theme, every token's colour one of the palette's, so code follows
+   the theme and the accent. Its lines numbered by a counter, the numbers never selected or copied. */
+@layer components {
+  :root {
+    --shiki-foreground: var(--tf-fg);
+    --shiki-background: transparent;
+    --shiki-token-keyword: var(--tf-brand);
+    --shiki-token-function: color-mix(in oklab, var(--tf-brand) 50%, var(--tf-fg));
+    --shiki-token-string: var(--tf-up);
+    --shiki-token-string-expression: var(--tf-up);
+    --shiki-token-constant: var(--tf-warn);
+    --shiki-token-parameter: var(--tf-fg);
+    --shiki-token-punctuation: var(--tf-dim);
+    --shiki-token-comment: var(--tf-faint);
+    --shiki-token-link: var(--tf-brand);
+    --shiki-token-inserted: var(--tf-up);
+    --shiki-token-deleted: var(--tf-down);
+  }
+  /* `.md` too: in the editor the card's `<pre>` is no note's code block, so not drawn as one */
+  .code-lines, .md .code-lines { @apply m-0 overflow-visible rounded-none border-0 bg-transparent px-0 py-3 font-mono text-[13px] leading-relaxed text-fg; counter-reset: line; tab-size: 2; }
+  .code-lines .line { counter-increment: line; }
+  .code-lines .line::before { content: counter(line); @apply mr-4 inline-block w-8 select-none text-right text-faint tabular-nums; }
+  .code-file .code-lines { @apply min-w-fit pr-4; }
+}

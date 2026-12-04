@@ -7,6 +7,7 @@
 import { deviceLabel, payloadOf, serverKeyOf, subscriptionOf } from "@/core/push";
 import { stashPost } from "@/core/share-stash";
 import { SHARE_CACHE, SHARE_PATH } from "@/core/share-target";
+import { GRAMMARS } from "../src/lib/grammar-chunks";
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute, type PrecacheEntry } from "workbox-precaching";
 import { CacheableResponsePlugin } from "workbox-cacheable-response";
 import { ExpirationPlugin } from "workbox-expiration";
@@ -30,6 +31,17 @@ registerRoute(
   new CacheFirst({
     cacheName: "attachment-files",
     plugins: [new CacheableResponsePlugin({ statuses: [200] }), new ExpirationPlugin({ maxEntries: 400, maxAgeSeconds: 30 * 24 * 60 * 60, purgeOnQuotaError: true })],
+  }),
+);
+
+// The highlighter's grammars, left out of the precache (vite.config.ts): each kept once a code file in its language has been
+// shown, so it colours offline after. A grammar's file name carries its hash, so cache-first is exact.
+const grammars = new URL(GRAMMARS, self.registration.scope).pathname;
+registerRoute(
+  ({ url }) => url.origin === self.location.origin && url.pathname.startsWith(grammars),
+  new CacheFirst({
+    cacheName: "grammars",
+    plugins: [new CacheableResponsePlugin({ statuses: [200] }), new ExpirationPlugin({ maxEntries: 120, purgeOnQuotaError: true })],
   }),
 );
 

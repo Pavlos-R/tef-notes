@@ -1,6 +1,6 @@
 // Markdown read, not edited (Reader view, a task's notes, a confirm card): GitHub-flavoured, a typed line break kept (as on
 // the phone), checkboxes shown as they are (a note's own are ticked in its editor). A photo opens in the lightbox, a PDF chip
-// in the PDF viewer, a drawing chip as its picture.
+// in the PDF viewer, a code file's in the code viewer, a drawing chip as its picture.
 import type { Element, Root, RootContent } from "hast";
 import { ImageOff } from "lucide-react";
 import { memo, useRef, useState } from "react";
@@ -10,7 +10,9 @@ import remarkGfm from "remark-gfm";
 import { noteLinkPath } from "@/core/hyperlinks";
 import { noteIdOf } from "@/core/notes";
 import { Lightbox, type LightboxItem } from "@/components/lightbox";
+import { CodeViewer } from "@/components/code-viewer";
 import { PdfViewer } from "@/components/pdf-viewer";
+import { isCode } from "@/core/code-files";
 import { attachmentLink, drawingPreview, isDrawing, isPdf } from "@/core/photos";
 import { noteHref } from "@/lib/nav";
 import { cn } from "@/lib/utils";
@@ -38,7 +40,8 @@ type Props = {
 export const Markdown = memo(function Markdown({ body, className, onNote }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const [pictures, setPictures] = useState<{ items: LightboxItem[]; index: number | null }>({ items: [], index: null });
-  const [pdf, setPdf] = useState<{ url: string; name: string } | null>(null);
+  // The file open in a viewer: a PDF or a code file
+  const [file, setFile] = useState<{ url: string; name: string; code: boolean } | null>(null);
 
   /** The photos on the page (a placeholder isn't one), `img` the one in view. */
   const look = (img: HTMLImageElement) => {
@@ -54,18 +57,19 @@ export const Markdown = memo(function Markdown({ body, className, onNote }: Prop
         components={{
           input: (p) => (p.type === "checkbox" ? <input type="checkbox" checked={!!p.checked} readOnly onClick={(e) => e.stopPropagation()} /> : null),
           a: ({ href = "", title, children }) => {
-            // A PDF of this note's: a chip, opening in a new tab once its href is a server URL, plain until then
-            const file = attachmentLink(href);
-            if (file && (isPdf(file.name) || isDrawing(file.name))) {
-              const drawing = isDrawing(file.name), shown = /^https?:/.test(href);
+            // A PDF, drawing or code file of this note's: a chip, opening in its viewer once its href is a server URL, plain until then
+            const att = attachmentLink(href);
+            if (att && (isPdf(att.name) || isDrawing(att.name) || isCode(att.name))) {
+              const drawing = isDrawing(att.name), code = isCode(att.name), shown = /^https?:/.test(href);
+              const kind = cn("file-chip", drawing && "drawing-chip", code && "code-chip");
               return shown
-                ? <a className={cn("file-chip", drawing && "drawing-chip")} href={href} title={title}
+                ? <a className={kind} href={href} title={title}
                     onClick={(e) => {
                       e.preventDefault(); e.stopPropagation();
-                      if (drawing) setPictures({ items: [{ url: drawingPreview(href), alt: file.name }], index: 0 });
-                      else setPdf({ url: href, name: file.name });
+                      if (drawing) setPictures({ items: [{ url: drawingPreview(href), alt: att.name }], index: 0 });
+                      else setFile({ url: href, name: att.name, code });
                     }}>{children}</a>
-                : <span className={cn("file-chip", drawing && "drawing-chip")} title="Not on the server yet">{children}</span>;
+                : <span className={kind} title="Not on the server yet">{children}</span>;
             }
             const note = noteLinkPath(href);
             return note ? (
@@ -86,7 +90,8 @@ export const Markdown = memo(function Markdown({ body, className, onNote }: Prop
         {body}
       </ReactMarkdown>
       <Lightbox items={pictures.items} index={pictures.index} onIndex={(index) => setPictures((p) => ({ ...p, index }))} />
-      <PdfViewer url={pdf?.url ?? null} name={pdf?.name ?? ""} onClose={() => setPdf(null)} />
+      <PdfViewer url={file && !file.code ? file.url : null} name={file?.name ?? ""} onClose={() => setFile(null)} />
+      <CodeViewer url={file?.code ? file.url : null} name={file?.name ?? ""} onClose={() => setFile(null)} />
     </div>
   );
 });

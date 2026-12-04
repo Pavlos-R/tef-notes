@@ -12,7 +12,7 @@ import { cellAround, tableEditing } from "prosemirror-tables";
 import { Decoration, DecorationSet, EditorView } from "prosemirror-view";
 import { base, commands, isActive, keys, linkAt, setLink, typed } from "./commands";
 import type { CommandName } from "./commands";
-import { chipHref, drawingPreviewSrc, fileChips, isDrawingLink, isPdfLink, redrawChips, type PdfPage, type PdfPages } from "./files";
+import { chipHref, drawingPreviewSrc, fileChips, isDrawingLink, isFileLink, redrawChips, type CodeHead, type PdfPage, type PdfPages } from "./files";
 import { changedRanges, fresh, FRESH_MS, tinted } from "./fresh";
 import { heldMark, heldRange, hold, type Held } from "./held";
 import { markdownSlice, normalizeBody, parse, schema, serialize, sliceMarkdown } from "./markdown";
@@ -29,8 +29,8 @@ import { spliced } from "@/core/voice";
 import type { ResolveImage } from "./views";
 
 export { normalizeBody };
-export { isDrawingLink } from "./files";
-export type { CommandName, Held, OutlineItem, PdfPage, PdfPages, ResolveImage, ResolveLink, Summarize };
+export { isCodeLink, isDrawingLink } from "./files";
+export type { CodeHead, CommandName, Held, OutlineItem, PdfPage, PdfPages, ResolveImage, ResolveLink, Summarize };
 
 /** A picture the note shows, for the viewer: an image, or a drawing's preview. `src` is the file's own path (`../attachments/<id>/<name>`). */
 export type GalleryItem = { src: string; alt: string };
@@ -48,9 +48,11 @@ export type EditorOptions = {
   pdfPage?: PdfPage;
   /** How many pages a PDF link's file has, shown on its first page. */
   pdfPages?: PdfPages;
-  /** Files (images, PDFs) pasted or dropped. The caller stores them, then `insertMarkdown`s the lines that show them. */
+  /** A code file link's first lines, drawn, shown above its chip. Without it a code file is only its chip. */
+  codeHead?: CodeHead;
+  /** Files (images, PDFs, code files) pasted or dropped. The caller stores them, then `insertMarkdown`s the lines that show them. */
   onFiles?: (files: File[]) => void;
-  /** A PDF or drawing chip tapped or clicked: the link's href (`../attachments/<id>/<name>.pdf`, `.excalidraw`). The caller opens the file. */
+  /** A PDF, drawing or code file chip tapped or clicked: the link's href (`../attachments/<id>/<name>.pdf`, `.excalidraw`, `.ts`). The caller opens the file. */
   onFile?: (href: string) => void;
   /** A photo (or a drawing's thumbnail) tapped or clicked: its `src`, and its place among the note's pictures (`gallery()`). The caller opens a viewer. */
   onImage?: (src: string, index: number) => void;
@@ -133,7 +135,7 @@ function placeholder(text: string) {
   });
 }
 
-/** A paragraph drawn as something other than text (a link's card or player, pictures, PDF pages, drawings): the caret
+/** A paragraph drawn as something other than text (a link's card or player, pictures, PDF pages, drawings, code files): the caret
  *  has no line in it to land on. */
 export function drawnOver(p: Node): boolean {
   if (p.type !== schema.nodes.paragraph || !p.childCount) return false;
@@ -144,7 +146,7 @@ export function drawnOver(p: Node): boolean {
     if (c.type === schema.nodes.image) { file = true; continue; }
     if (c.type === schema.nodes.hard_break || (c.isText && !c.text?.trim())) continue;
     const href = schema.marks.link.isInSet(c.marks)?.attrs.href;
-    if (c.isText && href && (isPdfLink(href) || isDrawingLink(href))) { file = true; continue; }
+    if (c.isText && href && isFileLink(href)) { file = true; continue; }
     return false;
   }
   return file;
@@ -217,7 +219,7 @@ export function createEditor(el: HTMLElement, options: EditorOptions): Editor {
     doc,
     plugins: [
       history(), slashMenu, typed, keys, base, heldMark, fresh, dropCursor({ color: false, width: 2 }), gapCursor(), tableEditing(),
-      placeholder(options.placeholder ?? ""), trailingParagraph, fileChips(() => resolve, options.pdfPage, options.pdfPages),
+      placeholder(options.placeholder ?? ""), trailingParagraph, fileChips(() => resolve, options.pdfPage, options.pdfPages, options.codeHead),
       ...(options.onRead ? [readLinks(options.onRead, options.summarize)] : []),
       ...(options.resolveLink ? [linkCards(options.resolveLink, open, options.onRead, options.summarize)] : []),
     ],

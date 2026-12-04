@@ -41,7 +41,7 @@ describe("noteLinkPath", () => {
     expect(noteLinkPath("./%CE%9B%CE%AF%CF%83%CF%84%CE%B1.md")).toBe("notes/Λίστα.md");
   });
   it("leaves anything with a scheme, or not a .md file, to the OS", () => {
-    for (const u of ["https://github.com/o/r/blob/main/README.md", "mailto:a@b.co", "tel:123", "notes/", "notes/a.txt"]) expect(noteLinkPath(u), u).toBeNull();
+    for (const u of ["https://github.com/o/r/blob/main/README.md", "mailto:a@b.co", "tel:123", "notes/", "notes/a.txt", "../attachments/abc/readme.md"]) expect(noteLinkPath(u), u).toBeNull();
   });
 });
 

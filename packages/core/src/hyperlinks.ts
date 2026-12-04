@@ -61,9 +61,9 @@ export function linkify(entry: string, url: string, text: string) {
 
 /** The note a link in a note or an answer points at, as `notes/<file>.md`: a relative link the laptop wrote
  *  (`20261001-foo.md`, `notes/foo.md`, `../notes/foo.md`), its `#section` dropped. null for anything with a
- *  scheme (`https:`, `mailto:`), which the OS opens. */
+ *  scheme (`https:`, `mailto:`), which the OS opens, and for a markdown file attached to a note (`../attachments/<id>/a.md`). */
 export function noteLinkPath(url: string): string | null {
-  if (/^[a-z][a-z\d+.-]*:/i.test(url)) return null;
+  if (/^[a-z][a-z\d+.-]*:/i.test(url) || /(?:^|\/)attachments\//.test(url)) return null;
   const m = /(?:^|\/)(?:notes\/)?([^/]+\.md)$/.exec(url.replace(/[?#].*$/, ""));
   if (!m) return null;
   let name = m[1];
