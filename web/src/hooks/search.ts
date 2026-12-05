@@ -4,7 +4,9 @@
 // chosen (the drawer's), carried exactly.
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Found } from "@/core/find";
+import { lensAllowedTags } from "@/core/lens";
 import { matchesTask, parseTagQuery, suggestTags, typingTag } from "@/core/tags";
+import { useActiveLens } from "@/hooks/lens";
 import { useLensSorted } from "@/hooks/notes";
 import { useTagNames } from "@/hooks/tag-names";
 import { useLensTasks } from "@/hooks/todo";
@@ -17,7 +19,9 @@ const LIMIT = 50;
 export function useFinder(q: string, chips: string[] = []) {
   const notes = useLensSorted();
   const tasks = useLensTasks().data;
-  const names = useTagNames();
+  const lens = useActiveLens();
+  const allNames = useTagNames();
+  const names = useMemo(() => lensAllowedTags(lens, allNames), [lens, allNames]);
   const wanted = [...chips.map((c) => `#${c}`), q.trim()].filter(Boolean).join(" ");
 
   const hits = useMemo(() => notes.filter(matches(q, chips)).slice(0, LIMIT), [notes, q, chips]);

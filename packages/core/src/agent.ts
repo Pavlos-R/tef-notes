@@ -50,13 +50,13 @@ export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
  *  it lacks; the UI tools the client does itself are assistant.ts's; `show_*` hand back a widget to draw, widgets.ts). */
 export type ToolName = "show_items" | "search_notes" | "list_notes" | "list_tags" | "create_tag" | "update_tag" | "read_note" | "create_note" | "append_to_note" | "rewrite_note"
   | "summarise_links" | "set_note_flags" | "delete_note" | "update_memory" | "web_search" | "read_url" | "list_tasks" | "list_tagged" | "add_task" | "add_tasks" | "update_task" | "complete_task" | "delete_task"
-  | "create_lens" | "find_place" | "set_place" | "show_day" | "show_week" | "show_review" | "show_quote" | "show_link" | "show_lens" | "show_tasks" | "show_notes" | "find_free_slots"
+  | "create_lens" | "set_lens" | "find_place" | "set_place" | "show_day" | "show_week" | "show_review" | "show_quote" | "show_link" | "show_lens" | "show_tasks" | "show_notes" | "find_free_slots"
   | "read_drawing" | "show_drawing" | "diagram_guide" | "attach_file" | "list_note_actions" | "save_note_action"
   | "read_attachment" | "read_image" | "read_page" | UiToolName;
 
 /** Tool names as the owner would say them. */
 const LABEL: Record<ToolName, string> = {
-  create_tag: "Creating a tag", create_lens: "Creating a lens", update_tag: "Changing a tag",
+  create_tag: "Creating a tag", create_lens: "Creating a lens", set_lens: "Switching lens", update_tag: "Changing a tag",
   list_note_actions: "Reading your note actions", save_note_action: "Saving a note action",
   show_items: "Showing what it found",
   show_day: "Showing a day", show_week: "Showing a week", show_review: "Reviewing your week", show_quote: "Quoting a note", show_link: "Showing a link",
@@ -188,6 +188,8 @@ export type WriteInput = {
   path?: string; title?: string; body?: string; text?: string; why?: string; section?: string;
   /** The whole-file writes' (rewrite_note, update_memory): the rev of the file the text was written over (core/note-read.ts). */
   rev?: number;
+  /** update_memory's: whether the update targets the active lens's memory or the global one. */
+  scope?: "lens" | "global";
   /** attach_file's: the attached file's name. */
   file?: string;
   pinned?: boolean; archived?: boolean; color?: string | null; tags?: string[];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { activeLens, contextFilter, inheritTags, inLens, lensColumns, lensAccent, lensFilter, lensOf, lensProblem, lensTag, type Lens } from "../src/lens";
+import { activeLens, contextFilter, inheritTags, inLens, lensAllowedTags, lensColumns, lensAccent, lensFilter, lensOf, lensProblem, lensTag, tagAllowedInLens, type Lens } from "../src/lens";
 
 const work: Lens = { rec: "w", name: "Work", tags: ["work", "Clients"], exclude: [], accent: null, theme: null };
 
@@ -70,12 +70,28 @@ describe("a lens that is on", () => {
     expect(activeLens([work], "x")).toBeNull();
     expect(activeLens([work], null)).toBeNull();
   });
-  it("gives new items its first tag, once", () => {
+  it("gives new items the minimal lens tag needed", () => {
     expect(lensTag(work)).toBe("work");
     expect(inheritTags(work, ["home"])).toEqual(["home", "work"]);
     expect(inheritTags(work, ["WORK"])).toEqual(["WORK"]);
+    expect(inheritTags(work, ["clients"])).toEqual(["clients"]);
     expect(inheritTags(work)).toEqual(["work"]);
+    expect(inheritTags({ rec: "h", name: "H", tags: [], exclude: ["archive"], accent: null, theme: null })).toEqual([]);
     expect(inheritTags(null, ["home"])).toEqual(["home"]);
+  });
+  it("scopes available tags to the active lens", () => {
+    const both: Lens = { ...work, exclude: ["archive"] };
+    const hide: Lens = { rec: "h", name: "H", tags: [], exclude: ["archive"], accent: null, theme: null };
+    expect(tagAllowedInLens(null, "anything")).toBe(true);
+    expect(tagAllowedInLens(both, "work")).toBe(true);
+    expect(tagAllowedInLens(both, "CLIENTS")).toBe(true);
+    expect(tagAllowedInLens(both, "home")).toBe(false);
+    expect(tagAllowedInLens(both, "archive")).toBe(false);
+    expect(tagAllowedInLens(hide, "home")).toBe(true);
+    expect(tagAllowedInLens(hide, "Archive")).toBe(false);
+    expect(lensAllowedTags(both, ["home", "Work", "clients", "archive"])).toEqual(["Work", "clients"]);
+    expect(lensAllowedTags(hide, [{ name: "home" }, { name: "archive" }])).toEqual([{ name: "home" }]);
+    expect(lensAllowedTags(null, ["home", "work"])).toEqual(["home", "work"]);
   });
   it("is told to the assistant, before the list's own filter", () => {
     expect(lensFilter(work)).toBe("lens: Work (tags: work, Clients)");

@@ -5,8 +5,9 @@ import { tool, type ModelMessage } from "ai";
 import type { ToolResultOutput } from "@ai-sdk/provider-utils";
 import { z } from "zod";
 import { cardKey, noteCardOf, taskCardOf, type Card, type NoteCard } from "@/core/agent";
+import { inheritTags, inLens } from "@/core/lens";
 import { noteReadOf } from "@/core/note-read";
-import { appendToNote, COLORS, isNotePath, MEMORY, NOTES, parseNote, serializeNote, snippetOf, withBody, withFlags } from "@/core/notes";
+import { appendToNote, COLORS, isMemoryPath, isNotePath, lensMemoryPath, MEMORY, NOTES, parseNote, serializeNote, snippetOf, withBody, withFlags } from "@/core/notes";
 import { cardLines, withSummaries } from "@/core/link-summary";
 import * as pb from "@/core/client/pocketbase";
 import { localDay } from "@/core/days";
@@ -38,19 +39,45 @@ const NOTE = 20_000, LIST = 60, SHOWN = 8;            // read_note: chars; list_
 /** What the note tools write: notes only — memory has update_memory. One level, any letters (the laptop names
  *  files `Λίστα.md` too), no `/`, `\\`, control character or `..`: nothing the server would refuse. */
 export const NOTE_RE = /^notes\/(?!.*\.\.)[^/\\\p{Cc}]+\.md$/u;
-/** What read_note opens: a note, or the agent's memory. */
-export const READ_RE = new RegExp(`${NOTE_RE.source}|^agent\\/memory\\.md$`, "u");
+/** What read_note opens: a note, the global memory, or a lens memory file. */
+export const READ_RE = new RegExp(`${NOTE_RE.source}|^agent\\/memory(?:-[A-Za-z0-9_-]+)?\\.md$`, "u");
 
 /** What read_image keeps in the chat: which picture, never its bytes (toModelOutput fetches them). */
 type Seen = { error: string } | { path: string; name: string; rec: string; file: string };
 
+/** Which memory file `update_memory` writes: the active lens's by default when a lens is on, else global `agent/memory.md`. */
+export const memoryTarget = (notes: Pick<NoteService, "lens">, scope?: "lens" | "global") =>
+  notes.lens && scope !== "global" ? lensMemoryPath(notes.lens.rec) : MEMORY;
+
 /** Why a note write can't go ahead, or null. Checked before the user is asked: a bad path goes straight back
  *  to the agent instead of through a confirm card. `body`: a rewrite's, which must not bring frontmatter of its
  *  own — read back, a leading `---` block would be taken for the note's. */
-export async function checkWrite(notes: Pick<NoteService, "meta">, path: string, body?: string): Promise<string | null> {
+export async function checkWrite(notes: Pick<NoteService, "meta"> & Partial<Pick<NoteService, "outsideLens">>, path: string, body?: string): Promise<string | null> {
   if (!NOTE_RE.test(path)) return `Not a note path: "${path}". Notes are notes/<file>.md, from the index or search_notes.`;
+  const out = await notes.outsideLens?.(path);
+  if (out) return `${path} is outside the active lens “${out.name}”. Switch lenses or turn off the lens to access it.`;
   if (!(await notes.meta(path))) return `No note ${path}. Take the path from the index or search_notes, or create_note.`;
   if (body != null && /^﻿?---[ \t]*\r?\n/.test(body)) return "Send the body only: no frontmatter, and don't start it with a --- line.";
+  return null;
+}
+
+/** Check tags for creating a note: every tag must be allowed in the active lens. */
+async function checkCreate(notes: NoteService, tags?: string[]): Promise<string | null> {
+  if (!tags?.length) return null;
+  const t = await definedTags(notes, tags);
+  return "error" in t ? t.error : null;
+}
+
+/** Check a set_note_flags call: path in scope, tags allowed in lens, and resulting tags stay inside the active lens. */
+async function checkFlags(notes: NoteService, path: string, tags?: string[]): Promise<string | null> {
+  const bad = await checkWrite(notes, path);
+  if (bad) return bad;
+  if (tags === undefined) return null;
+  const t = await definedTags(notes, tags);
+  if ("error" in t) return t.error;
+  if (notes.lens && !inLens(notes.lens, { tags: t.tags })) {
+    return `Those tags would move ${path} outside the active lens “${notes.lens.name}”. Keep at least one of its tags (${notes.lens.tags.join(", ") || "any"}) and none of its excluded tags.`;
+  }
   return null;
 }
 
@@ -83,7 +110,7 @@ export const COLOR = z.enum(COLORS).describe("The note's colour: its card's tint
 const onlyNote = (note: string, { path }: { path: string }) => (path === note ? null : `This action changes ${note} and no other note.`);
 
 /** Read tools shared by chat and search; accept application services without card adapters. */
-export function noteReadTools(notes: Pick<NoteService, "search" | "read">) {
+export function noteReadTools(notes: Pick<NoteService, "search" | "read"> & Partial<Pick<NoteService, "outsideLens" | "lens">>) {
   return {
     search_notes: tool({
       description: "Search every note's title and body by its words (accents and case ignored) and by meaning (a Greek question finds an English note, \"car\" finds \"Toyota service\"). Best matches first, each with a snippet and `match`: words, meaning or both. A meaning-only match may be loosely related: read_note before relying on it. Use before saying something isn't in the notes; for a miss, try other words.",
@@ -95,10 +122,16 @@ export function noteReadTools(notes: Pick<NoteService, "search" | "read">) {
     }),
 
     read_note: tool({
-      description: `Read a note's whole file — frontmatter (title, created, flags, tags) and body — up to ${NOTE} characters, with its \`rev\` (the version read: a rewrite names it). Paths from the index or search_notes: notes/<file>.md, or agent/memory.md.`,
-      inputSchema: z.object({ path: z.string().describe("notes/<file>.md or agent/memory.md") }),
+      description: `Read a note's whole file — frontmatter (title, created, flags, tags) and body — up to ${NOTE} characters, with its \`rev\` (the version read: a rewrite names it). Paths from the index or search_notes: notes/<file>.md, agent/memory.md, or the active lens's memory file.`,
+      inputSchema: z.object({ path: z.string().describe("notes/<file>.md, agent/memory.md, or the active lens's agent/memory-<id>.md") }),
       execute: async ({ path }) => {
-        if (!READ_RE.test(path)) return { error: "Only notes/<file>.md and agent/memory.md." };
+        if (!READ_RE.test(path)) return { error: "Only notes/<file>.md, agent/memory.md, or the active lens's memory file." };
+        if (isMemoryPath(path) && path !== MEMORY) {
+          const allowed = notes.lens ? lensMemoryPath(notes.lens.rec) : null;
+          if (path !== allowed) return { error: "That lens memory file isn't for the active lens." };
+        }
+        const out = await notes.outsideLens?.(path);
+        if (out) return { error: `${path} is outside the active lens “${out.name}”. Switch lenses or turn off the lens to access it.` };
         const f = await notes.read(path);
         return f ? { path, rev: f.rev, ...clip(f.text, NOTE) } : { error: `${path} not found.` };
       },
@@ -137,6 +170,8 @@ export const noteModule = toolModule(({ notes, todo, fromPage }) => ({
       to: z.number().int().min(1).optional().describe("Last page or line, default the end"),
     }),
     execute: async ({ path, name, from = 1, to = Number.MAX_SAFE_INTEGER }) => {
+      const out = NOTE_RE.test(path) ? await notes.outsideLens(path) : null;
+      if (out) return { error: `${path} is outside the active lens “${out.name}”.` };
       const m = NOTE_RE.test(path) ? await notes.meta(path) : undefined;
       if (!m) return { error: `No note ${path}.` };
       const id = parseNote(m.path, m.text).id;
@@ -172,6 +207,8 @@ export const noteModule = toolModule(({ notes, todo, fromPage }) => ({
       name: z.string().min(1).describe("The picture's file name, the last part of its link: photo-1.jpg"),
     }),
     execute: async ({ path, name }): Promise<Seen> => {
+      const out = NOTE_RE.test(path) ? await notes.outsideLens(path) : null;
+      if (out) return { error: `${path} is outside the active lens “${out.name}”.` };
       const m = NOTE_RE.test(path) ? await notes.meta(path) : undefined;
       if (!m) return { error: `No note ${path}.` };
       const list = await imagesOf(notes.server, parseNote(m.path, m.text).id), i = list.find((x) => x.name === name);
@@ -201,7 +238,8 @@ export const noteModule = toolModule(({ notes, todo, fromPage }) => ({
     execute: async ({ title, body, tags, ...flags }, { messages }) => {
       const t = tags && await definedTags(notes, tags);
       if (t && "error" in t) return t;
-      const meta = { title: title.trim(), created: localDay(Date.now()), ...flags, ...(t ? { tags: t.tags } : {}) };
+      const finalTags = inheritTags(notes.lens, t?.tags ?? []);
+      const meta = { title: title.trim(), created: localDay(Date.now()), ...flags, ...(finalTags.length ? { tags: finalTags } : {}) };
       return noteSaved(await notes.create(meta.title, () => serializeNote(meta, body.trimEnd() + "\n"), await fromPage(messages)));
     },
   }),
@@ -277,9 +315,9 @@ export const noteModule = toolModule(({ notes, todo, fromPage }) => ({
       tags: TAGS.optional().describe("The complete new tag list; [] clears it"),
     }),
     execute: async ({ path, tags, ...flags }) => {
-      const bad = await checkWrite(notes, path);
+      const bad = await checkFlags(notes, path, tags);
       if (bad) return { error: bad };
-      const t = tags && await definedTags(notes, tags);
+      const t = tags !== undefined ? await definedTags(notes, tags) : undefined;
       if (t && "error" in t) return t;
       const pin = flags.archived ? { pinned: false } : {};       // an archived note is never pinned (core/bulk.ts archivePatch)
       return noteSaved(await notes.change(path, (file) => withFlags(path, file, { ...flags, ...pin, ...(t ? { tags: t.tags } : {}) })));
@@ -319,14 +357,16 @@ export const noteModule = toolModule(({ notes, todo, fromPage }) => ({
   }),
 
   update_memory: tool({
-    description: `Rewrite agent/memory.md — what you know about the user and how they keep notes: names they use, language, where things go, recurring topics, preferences. Not note content. Send the WHOLE new file: read_note ${MEMORY} first (it's also in the <context> block) and send back the \`rev\` it gave. Keep it under ${CAP} characters: merge and prune, don't just append. Saved to their notes server. Once this chat has read web pages, the user confirms it first.`,
+    description: `Rewrite memory — what you know about the user, their preferences, context and how they keep notes: names they use, language, where things go, recurring topics. Not note content. While a lens is active, defaults to that lens's own memory file (agent/memory-<id>.md) for lens-specific context and preferences; pass scope: "global" for owner-wide facts in ${MEMORY}. Send the WHOLE new file: read_note the target memory file first (also in <context>) and send back the \`rev\` it gave (0 when empty/missing). Keep it under ${CAP} characters: merge and prune, don't just append. Once this chat has read web pages, the user confirms it first.`,
     inputSchema: z.object({
-      rev: z.number().int().min(0).describe(`The rev read_note gave for ${MEMORY}: the version your text is based on; 0 when it isn't there yet`),
+      rev: z.number().int().min(0).describe("The rev read_note gave for the target memory file: the version your text is based on; 0 when it isn't there yet"),
       text: z.string().describe("The complete new file"), why: z.string().describe("One line: what changed, for the confirm card"),
+      scope: z.enum(["lens", "global"]).optional().describe("lens (default while a lens is active): this lens's memory and preferences; global: owner-wide memory"),
     }),
-    execute: async ({ rev, text }, { messages }) => {
+    execute: async ({ rev, text, scope }, { messages }) => {
       if (text.length > CAP) return { error: tooLong(text) };
-      return noteSaved(await notes.change(MEMORY, () => text.trimEnd() + "\n", { base: { rev, text: readAt(messages, MEMORY, rev) }, create: true }));
+      const target = memoryTarget(notes, scope);
+      return noteSaved(await notes.change(target, () => text.trimEnd() + "\n", { base: { rev, text: readAt(messages, target, rev) }, create: true }));
     },
   }),
 }), {
@@ -335,11 +375,11 @@ export const noteModule = toolModule(({ notes, todo, fromPage }) => ({
   list_notes: { approval: "none", result: "records", run: { results: EVERY_RUN } },
   read_attachment: { approval: "none", result: "untrusted", run: { results: EVERY_RUN } },
   read_image: { approval: "none", result: "untrusted", run: { results: EVERY_RUN } },
-  create_note: { approval: "createNote", result: "plain" },
+  create_note: { approval: "createNote", result: "plain", check: ({ notes }, { tags }) => checkCreate(notes, tags) },
   append_to_note: { approval: "editNote", result: "plain", check: ({ notes }, { path }) => checkWrite(notes, path), run: { results: ["edit"], scope: onlyNote } },
   rewrite_note: { approval: "editNote", result: "plain", check: ({ notes }, { path, text }) => checkWrite(notes, path, text), run: { results: ["edit"], scope: onlyNote } },
   summarise_links: { approval: "editNote", result: "plain", check: ({ notes }, { path }) => checkWrite(notes, path) },
-  set_note_flags: { approval: "editNote", result: "plain", check: ({ notes }, { path }) => checkWrite(notes, path) },
+  set_note_flags: { approval: "editNote", result: "plain", check: ({ notes }, { path, tags }) => checkFlags(notes, path, tags) },
   delete_note: { approval: "deleteNote", result: "plain", check: ({ notes }, { path }) => checkWrite(notes, path) },
   show_items: { approval: "none", result: "records" },
   update_memory: { approval: "memory", result: "plain", unavailableWhenTainted: true, check: (_, { text }) => (text.length > CAP ? tooLong(text) : null) },

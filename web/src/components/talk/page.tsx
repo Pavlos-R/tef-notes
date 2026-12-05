@@ -9,7 +9,7 @@
 import { SlidingNumber } from "@animate-ui/react/primitives/texts/sliding-number";
 import { AutoHeight } from "@animate-ui/react/primitives/effects/auto-height";
 import { spring, transition, useTempoTransition } from "@animate-ui/react/utils/motion";
-import { AudioLines, History, Maximize2, Mic, MicOff, PhoneOff, Plus, RotateCw, TriangleAlert, X } from "lucide-react";
+import { AudioLines, Focus, History, Maximize2, Mic, MicOff, PhoneOff, Plus, RotateCw, TriangleAlert, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, type HTMLAttributes, type ReactNode } from "react";
 import { ModelMenu } from "@/components/assistant/model-menu";
@@ -19,6 +19,7 @@ import { Swap } from "@/components/swap";
 import { Orb } from "@/components/talk/orb";
 import { Tray, Transcript } from "@/components/talk/transcript";
 import { Button } from "@/components/ui/button";
+import { useActiveLens } from "@/hooks/lens";
 import { useNarrow } from "@/hooks/media";
 import { useNow } from "@/hooks/now";
 import { useTalkModel } from "@/hooks/agent";
@@ -167,16 +168,23 @@ function Notice({ id, children }: { id: string; children: ReactNode }) {
  *  pointer handlers, `grip` the handle drawn at its start (panel.tsx). */
 export function Conversation({ panel }: { panel?: { onExpand: () => void; onClose: () => void; bar: HTMLAttributes<HTMLDivElement>; grip: ReactNode } }) {
   const t = useTalk();
+  const lens = useActiveLens();
   const phone = useNarrow() || !!panel;
   const { rows, pending } = useMemo(() => rowsOf(t.messages), [t.messages]);
   const live = t.phase === "live";
   const waiting = pending.length > 0;
   const tail = t.messages.at(-1);
+  const lensPill = lens ? (
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-brand/25 bg-accent/70 px-2 py-0.5 text-xs font-medium text-brand"
+      title={`Scoped to the “${lens.name}” lens`}>
+      <Focus className="size-3 shrink-0" /><span className="max-w-28 truncate">{lens.name}</span>
+    </span>
+  ) : null;
   return (
     <main className="@container relative h-full min-w-0 flex-1 overflow-hidden">
       {panel ? null : <>
-        <div className="pointer-events-none absolute top-7 left-8 z-10 hidden items-baseline gap-3 md:flex">
-          <h1 className="text-3xl font-bold tracking-tight">Talk</h1><Readout />
+        <div className="pointer-events-none absolute top-7 left-8 z-10 hidden items-center gap-3 md:flex">
+          <h1 className="text-3xl font-bold tracking-tight">Talk</h1>{lensPill}<Readout />
         </div>
         <div className="absolute top-6 right-6 z-10 hidden md:block"><Thinking /></div>
       </>}
@@ -186,14 +194,17 @@ export function Conversation({ panel }: { panel?: { onExpand: () => void; onClos
             {panel.grip}
             <AudioLines className="size-4 shrink-0 text-brand" />
             <div className="flex min-w-0 flex-1 flex-col justify-center leading-tight">
-              <span className="font-semibold">Talk</span>
+              <div className="flex items-center gap-1.5">
+                <span className="font-semibold">Talk</span>
+                {lensPill}
+              </div>
               <Readout />
             </div>
             <Thinking compact="always" />
             <Button variant="ghost" size="icon" className="size-8 rounded-full text-dim" aria-label="Open Talk's page" title="Expand" onClick={panel.onExpand}><Maximize2 className="size-4" /></Button>
             <Button variant="ghost" size="icon" className="size-8 rounded-full text-dim" aria-label="Close the panel" title="Close" onClick={panel.onClose}><X className="size-4" /></Button>
           </div>
-        ) : <PageHeader title="Talk" icon={<AudioLines className="size-5 shrink-0 text-brand" />} actions={<><Readout /><Thinking compact="narrow" /></>} className="md:hidden" />}
+        ) : <PageHeader title="Talk" icon={<AudioLines className="size-5 shrink-0 text-brand" />} actions={<>{lensPill}<Readout /><Thinking compact="narrow" /></>} className="md:hidden" />}
         <Stage state={t.state} muted={t.muted} compact={phone && (waiting || rows.length > 0)} />
         <div className="flex min-h-0 flex-1 flex-col @3xl:col-start-2 @3xl:row-start-1 @3xl:border-l @3xl:border-line">
           <Transcript rows={rows} live={live} state={t.state} newest={tail?.id} empty={<About />} />

@@ -8,6 +8,10 @@ import { drawingPreview, isDrawing } from "./photos";
 export const NOTES = "notes/";
 export const ATTACHMENTS = "attachments/";
 export const MEMORY = "agent/memory.md";
+/** A lens's own memory file (preferences, context and memory scoped to that lens). */
+export const lensMemoryPath = (lensId: string) => `agent/memory-${lensId}.md`;
+/** Global memory or a per-lens memory file. */
+export const isMemoryPath = (p: string) => p === MEMORY || /^agent\/memory-[A-Za-z0-9_-]+\.md$/.test(p);
 /** What a note made by "New note" is called until its owner types a title (the file is `-untitled.md`, which a retitle never renames). */
 export const UNTITLED = "Untitled";
 export const COLORS = ["yellow", "orange", "red", "pink", "purple", "blue", "teal", "green", "gray"] as const;

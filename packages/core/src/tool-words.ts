@@ -28,6 +28,7 @@ const DETAIL: Record<ToolName, Detail> = {
   list_tagged: (i) => (Array.isArray(i.tags) ? i.tags.map(str).join(i.match === "all" ? " + " : " · ") : ""),
   read_note: note, append_to_note: note, summarise_links: note, delete_note: note, read_attachment: note, read_image: note, read_drawing: note,
   create_lens: (i) => str(i.name),
+  set_lens: (i) => (i.name === null ? "No lens" : str(i.name)),
   create_tag: (i) => str(i.name) || str(i.id), update_tag: (i) => str(i.name) || str(i.id),
   create_note: title, add_task: title,
   attach_file: (i, titleOf) => [str(i.file), i.path ? titleOf(i.path) : str(i.title)].filter(Boolean).join(" · "),
@@ -123,8 +124,9 @@ export const CONFIRM: Record<WriteTool, (i: WriteInput, named: Named) => Confirm
     head: i.path ? `Add ${i.file ?? "the file"} to ${note}?` : `File ${i.file ?? "the file"} in a new note “${i.title ?? ""}”?`, yes: "Add it", done: "Filed", skipped: "file",
     subject: i.file ?? "the file", preview: text(lines([i.text?.trim(), `${i.file ?? "The file"}, saved to the note`, flagLine(i)])),
   }),
-  update_memory: () => ({
-    head: "Update the agent's memory?", yes: "Save it", done: "Updated", skipped: "update", subject: "memory", preview: { kind: "memory" },
+  update_memory: (i) => ({
+    head: i.scope === "lens" ? "Update this lens's memory?" : "Update the agent's memory?", yes: "Save it", done: "Updated", skipped: "update",
+    subject: i.scope === "lens" ? "lens memory" : "memory", preview: { kind: "memory" },
     warning: "This chat read web pages, or a note written from them, so it asks first.",
   }),
   set_place: (i, { task }) => ({

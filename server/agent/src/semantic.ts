@@ -130,12 +130,14 @@ export class Semantic {
     this.mem.set(path, e);
   }
 
-  /** The notes nearest `query` in meaning, best chunk per note, nearest first; within FLOOR and SPREAD. */
-  async near(notes: Meta[], query: string, limit: number, docs: Doc[] = []): Promise<Near[]> {
+  /** The notes nearest `query` in meaning, best chunk per note, nearest first; within FLOOR and SPREAD.
+   *  `allow`: when given, restricts results to those note paths without forgetting out-of-scope vectors from the index. */
+  async near(notes: Meta[], query: string, limit: number, docs: Doc[] = [], allow?: ReadonlySet<string>): Promise<Near[]> {
     await this.sync(notes, docs);
     const [q] = await this.embed([query]);
     const out: Near[] = [];
     for (const [path, e] of this.mem) {
+      if (allow && !allow.has(path)) continue;
       let best = -1, at = 0;
       e.vecs.forEach((v, i) => { const s = dot(q!, v); if (s > best) { best = s; at = i; } });
       const src = e.srcs[at]!;

@@ -34,10 +34,10 @@ export const LENS = z.object({
 });
 
 /** `i` as a lens's fields, its tags the defined names they match, or why it can't be one. */
-export async function lensFields(notes: Pick<NoteService, "tags">, i: z.infer<typeof LENS>): Promise<Omit<Lens, "rec"> | { error: string }> {
+export async function lensFields(notes: Pick<NoteService, "tags"> & Partial<Pick<NoteService, "allTags" | "lens">>, i: z.infer<typeof LENS>): Promise<Omit<Lens, "rec"> | { error: string }> {
   const problem = lensProblem({ name: i.name, tags: i.tags, exclude: i.exclude ?? [] });
   if (problem) return { error: problem };
-  const shows = await definedTags(notes, i.tags), hides = await definedTags(notes, i.exclude ?? []);
+  const shows = await definedTags(notes, i.tags, true), hides = await definedTags(notes, i.exclude ?? [], true);
   if ("error" in shows) return shows;
   if ("error" in hides) return hides;
   return { name: i.name.trim(), tags: shows.tags, exclude: hides.tags, accent: i.accent ?? null, theme: i.theme ?? null };
@@ -134,7 +134,7 @@ export const widgetModule = toolModule(({ notes, todo, fromPage }) => ({
     execute: async ({ tags, exclude = [], name, accent, theme }): Promise<Shown<LensWidget>> => {
       const problem = lensProblem({ name: name ?? "Preview", tags, exclude });
       if (problem) return { error: problem };
-      const shows = await definedTags(notes, tags), hides = await definedTags(notes, exclude);
+      const shows = await definedTags(notes, tags, true), hides = await definedTags(notes, exclude, true);
       if ("error" in shows) return shows;
       if ("error" in hides) return hides;
       const lens: Lens = { rec: "", name: name ?? "", tags: shows.tags, exclude: hides.tags, accent: null, theme: null };

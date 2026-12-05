@@ -69,14 +69,14 @@ function LensForm({ lens, onDone }: { lens?: Lens; onDone: () => void }) {
         <Input id={nameId} ref={field} autoFocus={!sheet} value={name} maxLength={LENS_NAME_MAX} aria-invalid={taken || undefined} aria-describedby={taken ? takenId : undefined} onChange={(e) => setName(e.target.value)} placeholder="e.g. Work" />
         {taken ? <p id={takenId} role="alert" className="text-xs text-down">A lens by that name exists.</p> : null}
       </Field>
-      <Field label="Show" hint="Items with any of these. New items get the first.">
+      <Field label="Show" hint="Items with any of these. New items get the first if needed.">
         <div className="flex flex-wrap items-center gap-1.5">
-          <TagEditor tags={tags} onAdd={(t) => setTags((c) => add(c, t))} onRemove={(t) => setTags((c) => c.filter((x) => x !== t))} />
+          <TagEditor unscoped tags={tags} onAdd={(t) => setTags((c) => add(c, t))} onRemove={(t) => setTags((c) => c.filter((x) => x !== t))} />
         </div>
       </Field>
       <Field label="Hide" hint="Items with any of these are left out.">
         <div className="flex flex-wrap items-center gap-1.5">
-          <TagEditor tags={exclude} onAdd={(t) => setExclude((c) => add(c, t))} onRemove={(t) => setExclude((c) => c.filter((x) => x !== t))} />
+          <TagEditor unscoped tags={exclude} onAdd={(t) => setExclude((c) => add(c, t))} onRemove={(t) => setExclude((c) => c.filter((x) => x !== t))} />
         </div>
       </Field>
       <LensTheme value={theme} onChange={setTheme} />

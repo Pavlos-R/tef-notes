@@ -44,7 +44,9 @@ export async function shapesIn(server: Server, d: Drawing): Promise<Shape[]> {
 }
 
 /** The note at `path` and its drawing `name`, or why not: the error names the drawings it does have. */
-export async function findDrawing(notes: Pick<NoteService, "meta" | "server">, path: string, name: string): Promise<{ title: string; drawing: Drawing } | { error: string }> {
+export async function findDrawing(notes: Pick<NoteService, "meta" | "server"> & Partial<Pick<NoteService, "outsideLens">>, path: string, name: string): Promise<{ title: string; drawing: Drawing } | { error: string }> {
+  const out = isNotePath(path) ? await notes.outsideLens?.(path) : null;
+  if (out) return { error: `${path} is outside the active lens “${out.name}”.` };
   const m = isNotePath(path) ? await notes.meta(path) : undefined;
   if (!m) return { error: `No note ${path}.` };
   const n = parseNote(m.path, m.text), list = await drawingsOf(notes.server, n.id), drawing = list.find((d) => d.name === name);

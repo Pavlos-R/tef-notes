@@ -4,12 +4,13 @@
 // Completion and recurrence use core/todo; links are idempotent and have no revision.
 import { itemId, recordId } from "@/core/client/ids";
 import * as pb from "@/core/client/pocketbase";
+import { inLens, type Lens } from "@/core/lens";
 import { Conflict } from "@/core/record-contracts";
 import { addItem, complete, nextOrder, newTask, patchTask, removeItem, reopen, retagTask, setItem, taskOf, type Task, type TaskPatch } from "@/core/todo";
 import { localDay } from "@/core/days";
 import { linksForNextRound, linksFrom, newLink, notesOfTask, type Link, type LinkEnd } from "@/core/record-links";
 import type { Server } from "@/core/server-urls";
-import { time, type Stamp } from "./metadata";
+import { time, type LensScope, type Stamp } from "./metadata";
 
 /** What a write hands back: the kind of record (a task), its id, the rev it is at now, and its current record (none for a delete). `next`: the id of a repeating task's next round. `unchanged`: nothing had to be written. */
 export type TaskSaved =
@@ -45,16 +46,32 @@ export class TaskService {
   private rows?: Promise<Task[]>;
   private linkRows?: Promise<Link[]>;
   private times?: Promise<Map<string, Stamp>>;
-  constructor(readonly server: Server) {}
+  constructor(readonly server: Server, private readonly scope: LensScope = { current: null }) {}
+
+  /** The active lens scoping this request, or null for the unfiltered workspace. */
+  get lens(): Lens | null { return this.scope.current; }
 
   private reload() { this.rows = undefined; this.linkRows = undefined; this.times = undefined; }
+
+  /** Every task on the server, unfiltered (for ordering and out-of-lens checks). */
+  private allTasks() { return (this.rows ??= pb.tasks.list(this.server)); }
 
   /** Every link (list_tasks reads a task's notes from them). */
   links() { return (this.linkRows ??= pb.links.list(this.server)); }
   /** The record ids of the notes a task is about. */
   async notesOf(id: string) { return notesOfTask(await this.links(), id); }
 
-  tasks() { return (this.rows ??= pb.tasks.list(this.server)); }
+  /** Tasks visible under the active lens (all tasks when no lens is on). */
+  async tasks() {
+    const all = await this.allTasks();
+    return this.lens ? all.filter((t) => inLens(this.lens, t)) : all;
+  }
+  /** The active lens if task `id` exists outside it; null otherwise. */
+  async outsideLens(id: string): Promise<Lens | null> {
+    if (!this.lens) return null;
+    const t = (await this.allTasks()).find((x) => x.id === id);
+    return t && !inLens(this.lens, t) ? this.lens : null;
+  }
   /** Every task's `created` and `updated` on the server, by id: columns of the server's own, which the core's Task leaves out
    *  (the review reads how long a task has gone unchanged). */
   stamps() {
@@ -144,7 +161,7 @@ export class TaskService {
   /** A new open task after the last one, linked to the notes `about` (record ids). `id`: the record id the caller made for it
    *  (a companion's outbox names a task before it is sent): a repeat of the same id is the same task, never a second one. */
   async addTask(fields: TaskPatch & { title: string }, checklist: string[] = [], taint = false, about: string[] = [], id?: string): Promise<TaskSaved> {
-    const order = nextOrder(await this.tasks());
+    const order = nextOrder(await this.allTasks());
     const r = await this.create((rec) => checklistEdit(newTask(rec, { ...fields, order }), { add: checklist }), taint, id);
     if ("error" in r || !about.length) return r;
     const why = await this.relink(r.id, about, []);
@@ -154,7 +171,7 @@ export class TaskService {
   /** Several new open tasks after the last one, in the order given, each a record of its own (created one by one: a
    *  failure part way leaves the earlier ones, and the error says which). */
   async addTasks(items: { fields: TaskPatch & { title: string }; checklist: string[] }[], taint = false): Promise<TaskBatch> {
-    const first = nextOrder(await this.tasks());
+    const first = nextOrder(await this.allTasks());
     const ids: string[] = [];
     for (const [n, { fields, checklist }] of items.entries()) {
       const r = await this.insert((id) => checklistEdit(newTask(id, { ...fields, order: first + n }), { add: checklist }), taint);

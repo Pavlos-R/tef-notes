@@ -71,7 +71,7 @@ describe("colocated tool policies", () => {
     expect(names((n) => policyFor(n)?.requiresExa === true)).toEqual(["read_url", "web_search"]);
     const all = Object.keys(toolPolicies());
     expect(all.filter((n) => !stepTools(all, true, policyFor).includes(n)).sort())
-      .toEqual(["insert_after_selection", "replace_selection", "save_drawing", "save_note_action", "update_memory"]);
+      .toEqual(["insert_after_selection", "replace_selection", "save_drawing", "save_note_action", "set_lens", "update_memory"]);
     expect(stepTools(all, false, policyFor)).toEqual(all);
     expect(stepTools(["draw", "delete_note", "old_removed_tool"], true, policyFor)).toEqual(["draw", "delete_note", "old_removed_tool"]);
   });

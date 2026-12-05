@@ -42,8 +42,10 @@ describe("the app's tools", () => {
     for (const n of Object.keys(uiTools)) expect(SYSTEM).toContain(n);
     expect(SYSTEM).toContain("<screen>");
   });
-  it("are told what a lens is, in the words the clients send it with", () => {
-    expect(SYSTEM).toContain(`\`${LENS_FILTER.trim()}\``);
+  it("are told what a lens is, in the words the server and clients send it with", () => {
+    expect(SYSTEM).toContain("<lens>");
+    expect(SYSTEM).toContain(LENS_FILTER.trim());
+    expect(SYSTEM).toContain("set_lens");
     expect(screen({ view: { kind: "notes" }, filter: lensFilter({ rec: "w", name: "Work", tags: ["work", "clients"], exclude: [], accent: null, theme: null }) })).toContain('Filter on the list: "lens: Work (tags: work, clients)"');
   });
 });

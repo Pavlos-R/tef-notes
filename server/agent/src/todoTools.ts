@@ -5,6 +5,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { taskCardOf, type TaskCard } from "@/core/agent";
+import { inheritTags, inLens } from "@/core/lens";
 import { views, newTask, type Task, type TaskPatch } from "@/core/todo";
 import { fold, NOTES as NOTE_DIR, parseNote, snippetOf } from "@/core/notes";
 import { localDay } from "@/core/days";
@@ -95,6 +96,8 @@ const bad = (p: Plan<object>) => ("error" in p ? p.error : null);
 async function noteRecs(notes: NoteService, paths: string[]): Promise<Plan<{ recs: string[] }>> {
   const recs: string[] = [];
   for (const path of paths) {
+    const out = path.startsWith("notes/") ? await notes.outsideLens(path) : null;
+    if (out) return { error: `${path} is outside the active lens “${out.name}”.` };
     const m = path.startsWith("notes/") ? await notes.meta(path) : undefined;
     if (!m) return { error: `No note ${path}. Take the path from the index or search_notes.` };
     if (!recs.includes(m.rec)) recs.push(m.rec);
@@ -125,7 +128,8 @@ export async function planAdd(notes: NoteService, todo: TaskService, i: AddInput
   if ("error" in about) return about;
   const defined = tags && await definedTags(notes, tags);
   if (defined && "error" in defined) return defined;
-  if (defined) fields.tags = defined.tags;
+  const finalTags = inheritTags(notes.lens, defined?.tags ?? []);
+  if (finalTags.length) fields.tags = finalTags;
   if (fields.evening && !fields.when) return { error: "evening needs a when." };
   try { checklistEdit(newTask("x", fields), { add: checklist }); } catch (e) { return { error: e instanceof Error ? e.message : String(e) }; }
   const double = !overlap && await clash(todo, newTask("x", fields), "", earlier.map((p) => newTask("x", p.fields)));
@@ -151,6 +155,8 @@ export const withNotes = (notes: string, more: string) => [notes.trimEnd(), more
 /** update_task: the edit to apply to the task (its fresh copy, on a retry too) and the notes to link and unlink (record
  *  ids); refused when there is no such task, a note is none, or the edit, tried on it as it is now, is. */
 export async function planUpdate(notes: NoteService, todo: TaskService, i: UpdateInput): Promise<Plan<{ id: string; edit: Edit<Task>; link: string[]; unlink: string[] }>> {
+  const out = await todo.outsideLens(i.id);
+  if (out) return { error: `Task ${i.id} is outside the active lens “${out.name}”. Switch lenses or turn off the lens to access it.` };
   const task = await todo.task(i.id);
   if (!task) return { error: `No task ${i.id}. list_tasks has the ids.` };
   const { id, about: _, checklist, link: toLink = [], unlink: toUnlink = [], addTags, removeTags, overlap, addNotes, ...rest } = i;
@@ -169,6 +175,9 @@ export async function planUpdate(notes: NoteService, todo: TaskService, i: Updat
   const edit: Edit<Task> = changed ? (t) => taskEdit(addNotes ? { ...patch, notes: withNotes(t.notes, addNotes) } : patch, checklist, tags)(t) : (t) => t;
   let after: Task;
   try { after = edit(task); } catch (e) { return { error: e instanceof Error ? e.message : String(e) }; }
+  if (todo.lens && !inLens(todo.lens, after)) {
+    return { error: `That tag change would move “${task.title}” outside the active lens “${todo.lens.name}”.` };
+  }
   // only a move into a slot is a booking: an edit leaving its slot as it was never refuses
   const double = !overlap && slotOf(after) !== slotOf(task) && await clash(todo, after, task.id);
   if (double) return { error: double };
@@ -179,7 +188,11 @@ export async function planUpdate(notes: NoteService, todo: TaskService, i: Updat
 export const checkAdd = async (notes: NoteService, todo: TaskService, i: AddInput) => bad(await planAdd(notes, todo, i));
 export const checkAddMany = async (notes: NoteService, todo: TaskService, i: AddManyInput) => bad(await planAddMany(notes, todo, i));
 export const checkUpdate = async (notes: NoteService, todo: TaskService, i: UpdateInput) => bad(await planUpdate(notes, todo, i));
-export const checkTask = async (todo: TaskService, id: string) => ((await todo.task(id)) ? null : `No task ${id}. list_tasks has the ids.`);
+export const checkTask = async (todo: TaskService, id: string) => {
+  const out = await todo.outsideLens(id);
+  if (out) return `Task ${id} is outside the active lens “${out.name}”. Switch lenses or turn off the lens to access it.`;
+  return (await todo.task(id)) ? null : `No task ${id}. list_tasks has the ids.`;
+};
 
 /** A task as the model reads it: only what is set. `linked`: the paths of the notes it is about. */
 function listed(t: Task, linked: string[]) {

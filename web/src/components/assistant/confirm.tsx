@@ -9,8 +9,9 @@ import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import { DECLINED, diffLines, rowsOf, type Line, type WriteInput } from "@/core/agent";
 import { previewWrite, type NoteRead } from "@/core/note-read";
-import { appended, MEMORY, parseNote, withBody } from "@/core/notes";
+import { appended, lensMemoryPath, MEMORY, parseNote, withBody } from "@/core/notes";
 import { CONFIRM, type Preview, type WriteTool } from "@/core/tool-words";
+import { useActiveLens } from "@/hooks/lens";
 import { useNotes } from "@/hooks/notes";
 import { cn } from "@/lib/utils";
 import { memory } from "@/services/notes";
@@ -108,9 +109,12 @@ function AppendPreview({ path, input }: { path: string; input: WriteInput }) {
 }
 
 /** The memory file as it is now against the one it will leave (core/note-read.ts previewWrite, as a rewrite's). */
-function MemoryDiff({ text, rev, reads }: { text: string; rev?: number; reads: readonly NoteRead[] }) {
-  const { data } = useQuery({ queryKey: ["memory"], queryFn: memory });
-  const view = useMemo(() => (data !== undefined && rev != null ? previewWrite(MEMORY, rev, reads, data, () => `${text.trimEnd()}\n`) : null), [data, rev, reads, text]);
+function MemoryDiff({ text, rev, scope, reads }: { text: string; rev?: number; scope?: "lens" | "global"; reads: readonly NoteRead[] }) {
+  const lens = useActiveLens();
+  const lensId = lens && scope !== "global" ? lens.rec : null;
+  const path = lensId ? lensMemoryPath(lensId) : MEMORY;
+  const { data } = useQuery({ queryKey: ["memory", lensId ?? "global"], queryFn: () => memory(lensId) });
+  const view = useMemo(() => (data !== undefined && rev != null ? previewWrite(path, rev, reads, data, () => `${text.trimEnd()}\n`) : null), [data, path, rev, reads, text]);
   const after = view && "text" in view ? view.text : text;
   return (
     <div className="space-y-3">
@@ -127,7 +131,7 @@ function Body({ preview, path, title, input, reads }: { preview: Preview; path: 
     case "markdown": return <Markdown body={preview.body} />;
     case "append": return path ? <AppendPreview path={path} input={input} /> : null;
     case "rewrite": return path ? <RewriteDiff path={path} title={title} input={input} reads={reads} /> : null;
-    case "memory": return <MemoryDiff text={input.text ?? ""} rev={input.rev} reads={reads} />;
+    case "memory": return <MemoryDiff text={input.text ?? ""} rev={input.rev} scope={input.scope} reads={reads} />;
     case "place": return <PlacePreview input={input} />;
   }
 }

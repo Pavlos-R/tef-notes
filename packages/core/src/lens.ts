@@ -81,15 +81,36 @@ export const inLens = (lens: Lens | null | undefined, item: Tagged): boolean => 
   return (!lens.tags.length || lens.tags.some(has)) && !lens.exclude.some(has);
 };
 
+/** Whether `tag` may be added to an item while `lens` is active:
+ *  - no lens: any tag
+ *  - excluded tag: never
+ *  - lens with included tags: only tags in `lens.tags` (never unrelated tags)
+ *  - exclude-only lens (no included tags): any tag not in `lens.exclude` */
+export const tagAllowedInLens = (lens: Lens | null | undefined, tag: string): boolean => {
+  if (!lens) return true;
+  const k = fold(tag.trim().replace(/^#/, ""));
+  if (!k) return false;
+  if (lens.exclude.some((x) => fold(x) === k)) return false;
+  return !lens.tags.length || lens.tags.some((t) => fold(t) === k);
+};
+
+/** `items` (tag names or tag definitions) narrowed to those allowed while `lens` is active. */
+export const lensAllowedTags = <T extends string | { name: string }>(lens: Lens | null | undefined, items: readonly T[]): T[] =>
+  !lens ? [...items] : items.filter((x) => tagAllowedInLens(lens, typeof x === "string" ? x : x.name));
+
 // ---- making
 
 /** The tag a new item carries under `lens`: its first. */
 export const lensTag = (lens: Lens | null | undefined): string | undefined => lens?.tags[0];
 
-/** `tags` with the lens's first tag added (once, ignoring case), for a note or task made while `lens` is on. */
+/** `tags` with the minimal tag needed to classify a new item under `lens`:
+ *  if `lens` has included tags and none of them is already present, appends its first tag; otherwise keeps `tags` as is. */
 export const inheritTags = (lens: Lens | null | undefined, tags: readonly string[] = []): string[] => {
+  const clean = dedupeTags([...tags]);
   const t = lensTag(lens);
-  return t ? dedupeTags([...tags, t]) : [...tags];
+  if (!t || !lens) return clean;
+  const already = clean.some((x) => lens.tags.some((lt) => fold(lt) === fold(x)));
+  return already ? clean : dedupeTags([...clean, t]);
 };
 
 // ---- the assistant

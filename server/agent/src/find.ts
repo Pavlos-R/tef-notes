@@ -4,9 +4,12 @@
 import { generateText, hasToolCall, isStepCount, tool } from "ai";
 import { z } from "zod";
 import { FOUND_MAX, type Found } from "@/core/find";
+import { activeLens } from "@/core/lens";
+import * as pb from "@/core/client/pocketbase";
 import type { Server } from "@/core/server-urls";
 import { DEFAULT, model, Unavailable } from "./models";
 import { NoteService } from "./application/notes";
+import { ownerPrefs } from "./prefs";
 import { today } from "./systemPrompt";
 import { TaskService } from "./application/todo";
 import { noteReadTools } from "./notes";
@@ -30,7 +33,9 @@ const fail = (status: number, message: string) => Response.json({ message }, { s
 export async function find(req: Request, server: Server, pick: typeof model = model): Promise<Response> {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return fail(400, "Bad request: q");
-  const notes = new NoteService(server), todo = new TaskService(server);
+  const [{ prefs }, lenses] = await Promise.all([ownerPrefs(server), pb.lenses.list(server)]);
+  const lensScope = { current: activeLens(lenses, prefs.lens) };
+  const notes = new NoteService(server, lensScope), todo = new TaskService(server, lensScope);
   const all = { ...noteReadTools(notes), ...taskReadTools(notes, todo) };
   let m: Awaited<ReturnType<typeof model>>;
   try { m = await pick(DEFAULT); } catch (e) {

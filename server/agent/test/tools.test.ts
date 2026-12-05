@@ -98,8 +98,8 @@ describe("paths", () => {
 });
 
 describe("read_note", () => {
-  it("refuses a path outside notes/ and agent/memory.md", async () => {
-    expect(await run(T.read_note, { path: "../secrets.md" })).toEqual({ error: "Only notes/<file>.md and agent/memory.md." });
+  it("refuses a path outside notes/ and memory files", async () => {
+    expect(await run(T.read_note, { path: "../secrets.md" })).toEqual({ error: "Only notes/<file>.md, agent/memory.md, or the active lens's memory file." });
   });
   it("hands back the whole file, cut at 20 000 chars and saying so", async () => {
     pb.put("notes/a.md", "x".repeat(25_000));

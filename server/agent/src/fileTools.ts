@@ -4,6 +4,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import type { Attached } from "@/core/assistant";
+import { inheritTags } from "@/core/lens";
 import { parseNote, serializeNote, withBody } from "@/core/notes";
 import { fileMarkdown, PDF, pdfName, photoMarkdown, photoName } from "@/core/photos";
 import * as pb from "@/core/client/pocketbase";
@@ -28,7 +29,12 @@ export async function attachProblem(notes: NoteService, files: readonly Attached
     ? `No attached file "${i.file}". Attached: ${files.map((f) => f.name).join(", ")}.`
     : "Nothing is attached in this chat.";
   if (!!i.path === !!i.title) return "Pass either path (an existing note) or title (a new one).";
-  return i.path ? checkWrite(notes, i.path) : null;
+  if (i.path) return checkWrite(notes, i.path);
+  if (i.tags?.length) {
+    const t = await definedTags(notes, i.tags);
+    if ("error" in t) return t.error;
+  }
+  return null;
 }
 
 export const fileModule = toolModule(({ notes, files }) => ({
@@ -48,7 +54,8 @@ export const fileModule = toolModule(({ notes, files }) => ({
       // A new note is made first, with the line, so the file has an id to go under
       let path = i.path!;
       if (i.title) {
-        const meta = { title: i.title.trim(), created: localDay(Date.now()), ...(t ? { tags: t.tags } : {}) };
+        const finalTags = inheritTags(notes.lens, t?.tags ?? []);
+        const meta = { title: i.title.trim(), created: localDay(Date.now()), ...(finalTags.length ? { tags: finalTags } : {}) };
         const made = noteSaved(await notes.create(meta.title, () => serializeNote(meta, text ? `${text}\n` : ""), true));
         if ("error" in made) return made;
         path = made.saved;

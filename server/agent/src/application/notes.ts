@@ -2,6 +2,7 @@
 // Writes carry the revision read, retry additive edits, and three-way merge whole-file edits.
 // Listings are invalidated after writes; taint is persisted in the same write and never cleared.
 import { fold, newNotePath, noteKindOf, parseNote, snippetOf, type NoteKind } from "@/core/notes";
+import { inLens, lensAllowedTags, type Lens } from "@/core/lens";
 import { mergedWrite } from "@/core/note-read";
 import { recordId } from "@/core/client/ids";
 import * as pb from "@/core/client/pocketbase";
@@ -23,7 +24,7 @@ export type NoteSaved = { saved: string; rev: number; text: string } | { error: 
 const PAGE = 500, TRIES = 3, RRF = 60;
 const FIELDS = "id,path,kind,rev,text,title,tags,pinned,archived,color,updated,tainted";
 
-import { time } from "./metadata";
+import { time, type LensScope } from "./metadata";
 
 const metaOf = (r: any): Meta => ({
   rec: r.id, path: r.path, kind: noteKindOf(r.kind), rev: r.rev, text: r.text ?? "", title: r.title || parseNote(r.path, r.text ?? "").title, tags: r.tags ?? [],
@@ -35,9 +36,18 @@ export type Hit = { path: string; title: string; snippet: string; match: "words"
 
 export class NoteService {
   private rows?: Promise<Map<string, Meta>>;
-  constructor(readonly server: Server) {}
+  constructor(readonly server: Server, private readonly scope: LensScope = { current: null }) {}
 
-  /** Every record, notes and memory, by path. */
+  /** The active lens scoping this request, or null for the unfiltered workspace. */
+  get lens(): Lens | null { return this.scope.current; }
+  /** Switch the active lens for the rest of this turn (shared with TaskService via `scope`). */
+  setLens(lens: Lens | null) { this.scope.current = lens; }
+
+  private inScope(m: Meta): boolean {
+    return !this.lens || !m.path.startsWith("notes/") || inLens(this.lens, m);
+  }
+
+  /** Every record, notes and memory, by path (unfiltered: used for path uniqueness, taint provenance and vector sync). */
   all(): Promise<Map<string, Meta>> {
     return (this.rows ??= (async () => {
       const out = new Map<string, Meta>();
@@ -49,28 +59,51 @@ export class NoteService {
     })());
   }
 
-  async meta(path: string) { return (await this.all()).get(path); }
-  async list() { return [...(await this.all()).values()]; }
-  async tainted() { return new Set((await this.list()).filter((n) => n.tainted).map((n) => n.path)); }
-  /** Every tag a note may carry: the Settings definitions, then any other tag already on a note (typed in the editor,
-   *  never defined), spelled as first seen. */
-  async tags(): Promise<TagDef[]> {
-    const [defs, notes] = await Promise.all([pb.tags.list(this.server), this.list()]);
+  /** The active lens if `path` is a note that exists outside it; null otherwise. */
+  async outsideLens(path: string): Promise<Lens | null> {
+    if (!this.lens || !path.startsWith("notes/")) return null;
+    const m = (await this.all()).get(path);
+    return m && !inLens(this.lens, m) ? this.lens : null;
+  }
+
+  async meta(path: string) {
+    const m = (await this.all()).get(path);
+    return m && this.inScope(m) ? m : undefined;
+  }
+  async list() { return [...(await this.all()).values()].filter((m) => this.inScope(m)); }
+  async tainted() { return new Set([...(await this.all()).values()].filter((n) => n.tainted).map((n) => n.path)); }
+
+  /** Every tag on the server (unfiltered): Settings definitions plus any tag already on a note. */
+  async allTags(): Promise<TagDef[]> {
+    const [defs, notes] = await Promise.all([pb.tags.list(this.server), this.all()]);
     const out = [...defs];
-    for (const t of notes.flatMap((n) => n.tags))
+    for (const t of [...notes.values()].flatMap((n) => n.tags))
       if (!out.some((d) => fold(d.name) === fold(t))) out.push({ rec: "", name: t, description: "" });
     return out;
+  }
+
+  /** Every tag allowed for tagging under the active lens (all tags when no lens is on). */
+  async tags(): Promise<TagDef[]> {
+    const all = await this.allTags();
+    if (!this.lens) return all;
+    const out = [...all];
+    for (const t of this.lens.tags)
+      if (!out.some((d) => fold(d.name) === fold(t))) out.push({ rec: "", name: t, description: "" });
+    return lensAllowedTags(this.lens, out);
   }
 
   /** The file as the server has it now; null when there's none. */
   async read(path: string) { return pb.read(this.server, path); }
 
   /** The words' hits (`words`) and the meaning's (semantic.ts), fused by reciprocal rank: a note both find comes
-   *  first. Without the model (it failed to load) the words' hits alone. */
+   *  first. Without the model (it failed to load) the words' hits alone. Strictly scoped to the active lens. */
   async search(query: string, limit: number): Promise<Hit[]> {
-    const notes = await this.list(), words = this.words(notes, query), title = new Map(notes.map((n) => [n.path, n.title]));
+    const all = [...(await this.all()).values()];
+    const visible = all.filter((m) => this.inScope(m));
+    const words = this.words(visible, query), title = new Map(visible.map((n) => [n.path, n.title]));
+    const allow = this.lens ? new Set(visible.filter((n) => n.path.startsWith("notes/")).map((n) => n.path)) : undefined;
     let near: Near[] = [];
-    try { near = await semantic().near(notes, query, limit * 2, await allPdfs(this.server, notes)); } catch (e) { console.error(`agent: search by meaning failed: ${(e as Error).message}`); }
+    try { near = await semantic().near(all, query, limit * 2, await allPdfs(this.server, all), allow); } catch (e) { console.error(`agent: search by meaning failed: ${(e as Error).message}`); }
     const fused = new Map<string, Hit & { score: number }>();
     const add = (list: { path: string; snippet: string }[], how: Hit["match"]) => list.forEach((h, i) => {
       const had = fused.get(h.path), score = 1 / (RRF + i + 1);
@@ -196,14 +229,22 @@ function snippetAt(body: string, folded: string, words: string[]) {
   return `${from > 0 ? "…" : ""}${s}${to < body.length ? "…" : ""}`;
 }
 
-/** `tags` as the defined names they match (case and tonos ignored), or an error naming the ones no definition or note has. */
-export async function definedTags(notes: Pick<NoteService, "tags">, tags: string[]): Promise<{ tags: string[] } | { error: string }> {
-  const defs = await notes.tags(), out: string[] = [], bad: string[] = [];
+/** `tags` as the defined names they match (case and tonos ignored), or an error naming the ones no definition/note has
+ *  (or that aren't allowed while the active lens is on). `all`: check against every tag regardless of the active lens. */
+export async function definedTags(
+  notes: Pick<NoteService, "tags"> & Partial<Pick<NoteService, "allTags" | "lens">>,
+  tags: string[],
+  all = false,
+): Promise<{ tags: string[] } | { error: string }> {
+  const defs = all && notes.allTags ? await notes.allTags() : await notes.tags();
+  const out: string[] = [], bad: string[] = [];
   for (const t of tags) {
     const d = defs.find((x) => fold(x.name) === fold(t.trim()));
     if (d) { if (!out.includes(d.name)) out.push(d.name); } else bad.push(t);
   }
-  return bad.length
-    ? { error: `Not an existing tag: ${bad.join(", ")}. Use only: ${defs.map((d) => d.name).join(", ") || "(none defined)"}.` }
-    : { tags: out };
+  if (!bad.length) return { tags: out };
+  if (!all && notes.lens) {
+    return { error: `Tag not allowed in lens “${notes.lens.name}”: ${bad.join(", ")}. Allowed tags: ${defs.map((d) => d.name).join(", ") || "(none)"}.` };
+  }
+  return { error: `Not an existing tag: ${bad.join(", ")}. Use only: ${defs.map((d) => d.name).join(", ") || "(none defined)"}.` };
 }

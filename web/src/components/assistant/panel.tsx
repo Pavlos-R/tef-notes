@@ -5,7 +5,7 @@
 // request; the server writes the messages back, so this component keeps none of its own beyond the screen.
 import type { Chat } from "@ai-sdk/react";
 import type { UIMessage } from "ai";
-import { Eye, History, Maximize2, SquarePen, Sparkles, X } from "lucide-react";
+import { Eye, Focus, History, Maximize2, SquarePen, Sparkles, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { ChatList } from "@/components/assistant/chat-list";
 import { ChatReply } from "@/components/assistant/chat-reply";
@@ -27,16 +27,24 @@ import { pageContext } from "@/lib/assistant";
 import { titleOf, useNav } from "@/lib/nav";
 import { chatScroll } from "@/lib/scroll";
 
-/** What the assistant sees right now, in a few words: the open note or task, else the list. */
+/** What the assistant sees right now, in a few words: the open note or task, else the list, plus the active lens when on. */
 function Seeing() {
   const { view, open, task } = useNav();
   const notes = useNotes().data, tasks = useTasks().data, lens = useActiveLens();
   const c = pageContext({ view, open, task }, { notes, tasks }, "", lens);
   const what = c.note?.title || c.task?.title || titleOf(view);
   return (
-    <p className="flex items-center gap-1.5 px-1 pb-1.5 text-xs text-faint" title="The agent sees what you have open">
-      <Eye className="size-3.5 shrink-0" /><span className="min-w-0 truncate">{what || "Untitled"}</span>
-    </p>
+    <div className="flex items-center justify-between gap-2 px-1 pb-1.5 text-xs text-faint">
+      <p className="flex min-w-0 items-center gap-1.5" title="The agent sees what you have open">
+        <Eye className="size-3.5 shrink-0" /><span className="min-w-0 truncate">{what || "Untitled"}</span>
+      </p>
+      {lens ? (
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-brand/25 bg-accent/70 px-2 py-0.5 text-[11px] font-medium text-brand"
+          title={`Scoped to the “${lens.name}” lens`}>
+          <Focus className="size-3 shrink-0" /><span className="max-w-28 truncate">{lens.name}</span>
+        </span>
+      ) : null}
+    </div>
   );
 }
 

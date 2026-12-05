@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from "bun:test";
 import {
-  appendToNote, appended, attachmentOf, isNotePath, merge3, mergeDraft, newNotePath, noteIdOf, parseNote, reconcile, rewriteImagePaths, serializeNote,
+  appendToNote, appended, attachmentOf, isMemoryPath, isNotePath, lensMemoryPath, MEMORY, merge3, mergeDraft, newNotePath, noteIdOf, parseNote, reconcile, rewriteImagePaths, serializeNote,
   pastedNote, picturesOf, mosaicCells, slugify, snippetOf, undoEdit, withBody, withFlags,
 } from "../src/notes";
 
@@ -127,6 +127,9 @@ describe("paths", () => {
 
   it("knows a note's path, id and attachments", () => {
     expect([P, "notes/sub/x.md", "agent/memory.md", "notes/x.txt"].filter(isNotePath)).toEqual([P]);
+    expect(lensMemoryPath("lens1")).toBe("agent/memory-lens1.md");
+    expect([MEMORY, "agent/memory-lens1.md", "agent/memory-a_b.md", "agent/memory-.md", "agent/memory.mdx", P].filter(isMemoryPath))
+      .toEqual([MEMORY, "agent/memory-lens1.md", "agent/memory-a_b.md"]);
     expect(noteIdOf(P)).toBe("20261005-garage-door-codes");
     expect(attachmentOf("attachments/20261005-x/a.jpg")).toEqual({ noteId: "20261005-x", name: "a.jpg" });
     expect(attachmentOf("attachments/a.jpg")).toBeNull();

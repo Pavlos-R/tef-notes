@@ -16,8 +16,10 @@ import {
 import type { Actions } from "@/core/actions";
 import { EFFORT, type Effort } from "@/core/agent";
 import { attachedBlock, attachedFiles, hasAttachment, type Attached, uiToolsFor, UI_TOOL_NAMES, type AssistantContext } from "@/core/assistant";
+import * as pb from "@/core/client/pocketbase";
+import { activeLens, lensFilter, type Lens } from "@/core/lens";
 import type { ActionRun } from "@/core/note-actions";
-import { MEMORY, parseNote } from "@/core/notes";
+import { lensMemoryPath, MEMORY, parseNote } from "@/core/notes";
 import type { Server } from "@/core/server-urls";
 import { allowed, policyApprovals } from "./tool-policy";
 import { screen } from "./assistant";
@@ -46,18 +48,58 @@ export type AgentMessage = UIMessage<unknown, never, InferUITools<Tools>>;
  *  have their own limits (pdfs.ts, reader.ts, the link-preview guard). */
 export const MODEL_TIMEOUT = { firstChunkMs: 120_000, chunkMs: 60_000 } as const;
 
-/** The date, memory, the notes index and what is on the owner's screen (and the first pages of the open note's PDFs):
+const safe = (s: string) => s.replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
+
+/** The lens block for `<context>`: what lens is active (if any) and which lenses exist to switch to with `set_lens`. */
+function lensBlock(lens: Lens | null, lenses: readonly Lens[]): string {
+  const names = lenses.map((l) => safe(l.name)).join(", ");
+  if (lens) {
+    const lines = [`Active ${safe(lensFilter(lens))}`];
+    if (lenses.length) lines.push(`Available lenses: ${names}`);
+    return `<lens>\n${lines.join("\n")}\n</lens>`;
+  }
+  return lenses.length ? `<lenses>\nNo lens active. Available lenses: ${names}\n</lenses>` : "";
+}
+
+/** Filters the client's `<screen>` context against the active lens so out-of-lens notes, tasks, selections and drawings
+ *  never leak into the prompt or selection tools. */
+async function scopedPage(page: AssistantContext | undefined, notes: NoteService, todo: TaskService): Promise<AssistantContext | undefined> {
+  if (!page || !notes.lens) return page;
+  const out: AssistantContext = { ...page };
+  if (out.note && !(await notes.meta(out.note.path))) {
+    delete out.note;
+    delete out.selection;
+    delete out.editable;
+  }
+  if (out.drawing && !(await notes.meta(out.drawing.path))) delete out.drawing;
+  if (out.task && !(await todo.task(out.task.id))) delete out.task;
+  return out;
+}
+
+/** The date, active lens, memory (global + per-lens when a lens is active), the notes index (scoped to the active lens)
+ *  and what is on the owner's screen (and the first pages of the open note's PDFs):
  *  they change from one message to the next, so they ride on the newest user message (withContext), not in the
  *  instructions — those stay byte for byte the same, the prompt cache's prefix. The live screen comes last: it changes
  *  most. `foreign`: whether someone else's text is in it, which taints the turn (approvals): a PDF's, or words selected
  *  in an open note a chat that read the web wrote (its `tainted` column: the selection is that note's text, read back). */
-export async function context(notes: NoteService, page: AssistantContext | undefined, files: readonly Attached[] = []) {
+export async function context(notes: NoteService, page: AssistantContext | undefined, files: readonly Attached[] = [], lenses: readonly Lens[] = []) {
   const memory = (await notes.meta(MEMORY))?.text.trim() || "(empty)";
+  const lens = notes.lens;
+  const lensMemPath = lens ? lensMemoryPath(lens.rec) : null;
+  const lensMemory = lensMemPath ? ((await notes.meta(lensMemPath))?.text.trim() || "(empty)") : null;
   const open = page?.note && await notes.meta(page.note.path);
   const pdfs = open ? await preview(notes.server, { id: parseNote(open.path, open.text).id, path: open.path }) : "";
   const shown = [screen(page), pdfs, attachedBlock(files)].filter(Boolean).join("\n\n");
+  const blocks = [
+    today(),
+    lensBlock(lens, lenses),
+    `<file path="${MEMORY}">\n${memory}\n</file>`,
+    ...(lens && lensMemPath ? [`<file path="${lensMemPath}" lens="${safe(lens.name)}">\n${lensMemory}\n</file>`] : []),
+    `<notes>\n${noteIndex(await notes.list())}\n</notes>`,
+    ...(shown ? [shown] : []),
+  ].filter(Boolean);
   return {
-    text: `<context>\n${today()}\n\n<file path="${MEMORY}">\n${memory}\n</file>\n\n<notes>\n${noteIndex(await notes.list())}\n</notes>${shown && `\n\n${shown}`}\n</context>`,
+    text: `<context>\n${blocks.join("\n\n")}\n</context>`,
     // A drawing open in the editor is its note's: shown from a note a chat that read the web wrote, it is that text again
     foreign: !!pdfs || (!!page?.selection && !!open?.tainted) || (!!page?.drawing && !!(await notes.meta(page.drawing.path))?.tainted),
   };
@@ -104,21 +146,28 @@ export type TurnRequest = {
 /** A turn under way, or why it can't start (the caller's 400). */
 export type Turn = { stream: ReadableStream<UIMessageChunk> } | { error: string };
 
-/** Starts one turn of `r.history`. The owner's rules, web guard and note actions are read now, from their preferences. */
+/** Starts one turn of `r.history`. The owner's rules, web guard, active lens and note actions are read now, from their preferences. */
 export async function runTurn(r: TurnRequest): Promise<Turn> {
-  const notes = new NoteService(r.server), todo = new TaskService(r.server), files = attachedFiles(r.history);
-  const ctx = await context(notes, r.page, files);
+  // The owner's rules and active lens are read here, never taken from the request: no client can turn a card or lens off
+  const [{ prefs }, lenses] = await Promise.all([ownerPrefs(r.server), pb.lenses.list(r.server)]);
+  const { actions: rules, agent: { webGuard }, noteActions } = prefs;
+  const lensScope = { current: activeLens(lenses, prefs.lens) };
+  const notes = new NoteService(r.server, lensScope), todo = new TaskService(r.server, lensScope), files = attachedFiles(r.history);
+  const page = await scopedPage(r.page, notes, todo);
+  const ctx = await context(notes, page, files, lenses);
   // Classify before schema repair: an obsolete input must never erase a past untrusted read. The taint marks are read fresh
   // for every turn (a note a chat that read the web wrote since this conversation began counts)
   const historical = historyFromWeb(r.history, new Set([...(await notes.tainted()), ...(await todo.tainted())]), policyFor);
-  // The owner's rules are read here, never taken from the request: no client can turn a card off
-  const { actions: rules, agent: { webGuard }, noteActions } = (await ownerPrefs(r.server)).prefs;
   // A run's action is the owner's saved one, read here like the rules: a request names it and can't describe it
   const scope = r.action && scopeOf(r.action, noteActions);
   if (r.action && !scope) return { error: `No note action ${r.action.id}: it was deleted.` };
+  if (scope) {
+    const out = await notes.outsideLens(scope.note);
+    if (out) return { error: `${scope.note} is outside the active lens “${out.name}”.` };
+  }
   let agent: ToolLoopAgent<never, Tools>;
   try {
-    agent = await build({ notes, todo, r, rules, webGuard, foreign: ctx.foreign || historical || hasAttachment(r.history), files, scope });
+    agent = await build({ notes, todo, r: { ...r, page }, rules, webGuard, foreign: ctx.foreign || historical || hasAttachment(r.history), files, scope });
   } catch (e) {
     if (e instanceof Unavailable) return { error: e.message };
     throw e;

@@ -3,7 +3,8 @@
 // never a silent overwrite. The columns beside `text` are copied out
 // of it by the core's noteColumns, the same ones the phone and the CLI send. `kind` (core/notes.ts
 // NoteKind) is the server's own: read, never sent; set when a note is made, never changed.
-import { MEMORY, noteKindOf, parseNote, type Note, type NoteKind } from "@/core/notes";
+import { recordId } from "@/core/client/ids";
+import { lensMemoryPath, MEMORY, noteKindOf, parseNote, type Note, type NoteKind } from "@/core/notes";
 import type { Entry, Mark } from "@/core/record-contracts";
 import { noteCollection } from "@/core/record-protocol";
 import { recordTransport } from "./records";
@@ -24,5 +25,14 @@ export const { list, get, read, remove } = notes;
 export const create = (rec: string, path: string, text: string, mark: Mark = {}): Promise<Rec> => notes.create(rec, path, text, mark);
 export const update = (e: Entry, text: string, mark: Mark = {}): Promise<Rec | null> => notes.update(e, text, mark);
 
-/** The in-app agent's memory file; null before the agent first wrote it. */
-export const memory = () => read(MEMORY);
+/** The in-app agent's memory file (global by default, or a lens's own memory file); null before it is first written. */
+export const memory = (lensId?: string | null) => read(lensId ? lensMemoryPath(lensId) : MEMORY);
+
+/** Saves a memory file (global or per-lens) through the rev compare-and-swap (creating it on first save). */
+export async function saveMemory(text: string, lensId?: string | null): Promise<Rec> {
+  const path = lensId ? lensMemoryPath(lensId) : MEMORY;
+  const body = text.trimEnd() ? `${text.trimEnd()}\n` : "";
+  const cur = await read(path);
+  if (!cur) return create(recordId(), path, body);
+  return (await update(cur, body)) ?? create(recordId(), path, body);
+}

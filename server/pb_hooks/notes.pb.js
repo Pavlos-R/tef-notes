@@ -24,3 +24,12 @@ onRecordAfterDeleteSuccess((e) => {
   for (const a of e.app.findRecordsByFilter("attachments", "note = {:id}", "", 0, 0, { id })) e.app.delete(a);
   e.next();
 }, "notes");
+
+// A lens's own agent memory file goes with it when the lens is deleted.
+onRecordAfterDeleteSuccess((e) => {
+  try {
+    const mem = e.app.findFirstRecordByFilter("notes", "path = {:p}", { p: `agent/memory-${e.record.id}.md` });
+    if (mem) e.app.delete(mem);
+  } catch (_) { /* none saved yet */ }
+  e.next();
+}, "lenses");

@@ -187,20 +187,28 @@ function tagsOf(v) {
   return v.map((t) => t.trim());
 }
 
+/** The tags of the lens on (cleaned: `#` and spaces off), or [] with none on or the one on gone. */
+function lensTagsOf(prefs, lookup) {
+  const id = prefs && typeof prefs === "object" && typeof prefs.lens === "string" ? prefs.lens : "";
+  if (!id) return [];
+  return (lookup(id) || []).map((t) => t.trim().replace(/^#/, "").trim()).filter(Boolean);
+}
+
 /** The tag what the app makes under the lens on carries (core lens.ts lensTag: its first tag, `#` and spaces off), or ""
  *  with none on or the one on gone. `prefs`: the owner's preferences' data; `lensTags(id)`: a lens record's tags, null
  *  when there is no such record. */
 function lensTag(prefs, lensTags) {
-  const id = prefs && typeof prefs === "object" && typeof prefs.lens === "string" ? prefs.lens : "";
-  if (!id) return "";
-  return (lensTags(id) || []).map((t) => t.trim().replace(/^#/, "").trim()).find(Boolean) || "";
+  return lensTagsOf(prefs, lensTags)[0] || "";
 }
 
-/** The tags a save gives: the owner's picks, and for a new note or task the lens's tag after them, once (case and tonos
- *  folded). An append adds the picks alone: what exists already is not made under the lens. */
+/** The tags a save gives: the owner's picks, and for a new note or task the minimal lens tag needed (adds the lens's first
+ *  tag only if none of its tags is already present, case and tonos folded). An append adds the picks alone. */
 function savedTags(clip, lens) {
   const makes = clip.target.kind === "new" || clip.target.kind === "newtask";
-  return makes && lens && !clip.tags.some((t) => fold(t) === fold(lens)) ? [...clip.tags, lens] : clip.tags;
+  const list = Array.isArray(lens) ? lens.filter(Boolean) : lens ? [lens] : [];
+  if (!makes || !list.length) return clip.tags;
+  const already = clip.tags.some((t) => list.some((lt) => fold(t) === fold(lt)));
+  return already ? clip.tags : [...clip.tags, list[0]];
 }
 
 /** JEV's probabilities for each defined tag, best first, as the extension offers them, and `picked`, the ones it
@@ -525,4 +533,4 @@ function pruneSaves(app, now = Date.now()) {
   }
 }
 
-module.exports = { pruneSaves, SAVES_KEPT, clipId, lensTag, savedTags, DEADLINE_MS, filesSent, secondsLeft, filesOnly, agentTitle, summarise, Bad, tagsOf, tagPick, FLOOR, SUGGESTIONS, TASKS, input, saveInput, titleOf, bodyOf, embedOf, pictureLine, filesUnder, fileLines, taskNotes, taskRow, taskLine, taskIndex, row, noteIndex, passages, shorten, request, suggest, noteRequest, noteOf, needsPage, summaryContent, summaryRequest, summaryOf, summaryBlock };
+module.exports = { pruneSaves, SAVES_KEPT, clipId, lensTag, lensTagsOf, savedTags, DEADLINE_MS, filesSent, secondsLeft, filesOnly, agentTitle, summarise, Bad, tagsOf, tagPick, FLOOR, SUGGESTIONS, TASKS, input, saveInput, titleOf, bodyOf, embedOf, pictureLine, filesUnder, fileLines, taskNotes, taskRow, taskLine, taskIndex, row, noteIndex, passages, shorten, request, suggest, noteRequest, noteOf, needsPage, summaryContent, summaryRequest, summaryOf, summaryBlock };

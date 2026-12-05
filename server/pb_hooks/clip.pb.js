@@ -152,10 +152,10 @@ routerAdd("POST", "/api/tefnotes/clip", (e) => require(`${__hooks}/lib/http.js`)
   const had = replay();
   if (had) return e.json(200, had);
 
-  // A new note or task carries the lens's tag, whichever client sent it: the clients send the owner's picks alone
+  // A new note or task carries the minimal lens tag needed, whichever client sent it: the clients send the owner's picks alone
   let prefs = null;
   try { prefs = JSON.parse(e.app.findFirstRecordByData("prefs", "key", "owner").getString("data") || "null"); } catch (_) { /* none saved yet: no lens */ }
-  clip.tags = lib.savedTags(clip, lib.lensTag(prefs, (id) => {
+  clip.tags = lib.savedTags(clip, lib.lensTagsOf(prefs, (id) => {
     try { return rows.names(e.app.findRecordById("lenses", id).getString("tags")); } catch (_) { return null; }
   }));
 
