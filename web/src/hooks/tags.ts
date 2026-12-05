@@ -2,7 +2,7 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo } from "react";
 import { lensAllowedTags } from "@/core/lens";
-import { tagColor, tagGuesser, type TagDef, type TagFields } from "@/core/tags";
+import { tagColor, tagDescription, tagGuesser, type TagDef, type TagFields } from "@/core/tags";
 import type { Color } from "@/core/notes";
 import { syncNow } from "@/lib/records";
 import * as tags from "@/services/tags";
@@ -19,6 +19,12 @@ export const useTags = () => useQuery(tagsQuery);
 export function useTagColor(): (name: string) => Color {
   const { data } = useTags();
   return useCallback((name) => tagColor(data ?? [], name), [data]);
+}
+
+/** A tag name's saved description, trimmed (empty when undefined or blank). Stable across renders until the definitions change. */
+export function useTagDescription(): (name: string) => string {
+  const { data } = useTags();
+  return useCallback((name) => tagDescription(data ?? [], name), [data]);
 }
 
 function useChange<V>(fn: (v: V) => Promise<unknown>) {

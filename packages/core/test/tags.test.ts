@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from "bun:test";
 import { tags as tagCalls, type RecordTransport } from "../src/record-protocol";
-import { absorbTags, allTagNames, dropTyping, GUESS_DELAY, liveTags, tagGuesser, matchesTask, parseTagQuery, suggestTags, typingTag, undefinedTags, type TagDef } from "../src/tags";
+import { absorbTags, allTagNames, dropTyping, GUESS_DELAY, liveTags, tagDescription, tagGuesser, matchesTask, parseTagQuery, suggestTags, typingTag, undefinedTags, type TagDef } from "../src/tags";
 import { newTask } from "../src/todo";
 
 const def = (name: string): TagDef => ({ rec: name, name, description: "" });
@@ -65,6 +65,21 @@ describe("undefinedTags", () => {
   it("lists the tags in use with no definition, counted once per item, ignoring case and tonos", () => {
     expect(undefinedTags([def("work")], [["Work", "zeta", "Zeta"], ["ζήτα", "zeta"], ["alpha"], []]))
       .toEqual([{ name: "alpha", count: 1 }, { name: "zeta", count: 2 }, { name: "ζήτα", count: 1 }]);
+  });
+});
+
+describe("tagDescription", () => {
+  const defs: TagDef[] = [
+    { rec: "1", name: "Work", description: "  Projects and meetings  " },
+    { rec: "2", name: "Σπίτι", description: "Things around the house" },
+    { rec: "3", name: "empty", description: "   " },
+  ];
+  it("looks up and trims a tag's description, ignoring case and tonos, and returns empty for unknown or bare tags", () => {
+    expect(tagDescription(defs, "work")).toBe("Projects and meetings");
+    expect(tagDescription(defs, "σπιτι")).toBe("Things around the house");
+    expect(tagDescription(defs, "empty")).toBe("");
+    expect(tagDescription(defs, "missing")).toBe("");
+    expect(tagDescription(defs, "")).toBe("");
   });
 });
 

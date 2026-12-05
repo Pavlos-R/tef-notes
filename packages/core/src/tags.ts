@@ -166,3 +166,7 @@ export function matchesTask(q: string): (task: Task) => boolean {
 /** A definition's colour, or gray: what a badge is painted with. */
 export const tagColor = (defs: TagDef[], name: string): Color =>
   defs.find((d) => same(d.name, name))?.color ?? "gray";
+
+/** A definition's description, trimmed, or empty when the tag is undefined or has none. */
+export const tagDescription = (defs: TagDef[], name: string): string =>
+  (name ? defs.find((d) => same(d.name, name))?.description.trim() : undefined) ?? "";
