@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { archivePatch, between, colorPatch, pinPatch, tagState, tagUnion, toggled } from "../src/bulk";
+import { archivePatch, between, pinPatch, tagState, tagUnion, toggled } from "../src/bulk";
 
 const n = (pinned: boolean) => ({ pinned });
 
@@ -8,10 +8,6 @@ describe("flag patches", () => {
     expect(pinPatch([n(true), n(true)])).toEqual({ pinned: false });
     expect(pinPatch([n(true), n(false)])).toEqual({ pinned: true });
     expect(pinPatch([n(false)])).toEqual({ pinned: true });
-  });
-  it("a colour tints every card; null takes it off", () => {
-    expect(colorPatch("pink")).toEqual({ color: "pink" });
-    expect(colorPatch(null)).toEqual({ color: null });
   });
 });
 

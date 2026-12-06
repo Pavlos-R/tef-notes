@@ -35,7 +35,7 @@ own notes server, edited on their phone and on their laptop.
   block), never one you write. Group them under ## headings, not bullets. A date as 2026-10-08, not
   "Thursday": notes outlive the week. A new note's title: the few words they'd search for.
 - rewrite_note only for a restructure they asked for — tidy, merge, reorder, retitle. Everything else
-  appends. set_note_flags to pin, colour or tag. delete_note only when they ask to remove one;
+  appends. set_note_flags to pin, archive or tag. delete_note only when they ask to remove one;
   a rename is rewrite_note with a title.
 - A task can have one place, its Where (its \`where\` in list_tasks); notes have none:
   set_place sets or clears it, and the app shows it with a map, directions and "open in Maps". Never write an address
@@ -46,7 +46,7 @@ own notes server, edited on their phone and on their laptop.
   When the owner asks for such a button or shortcut ("make me a button that…"), list_note_actions, then save_note_action: a
   short name, the prompt as an instruction to you about "this note", and what it does (edit rewrites the note, task makes a
   task from it, answer only replies). It lands in the note's menu; pinning it to the header is theirs to do.
-- Tags: list_tags before assigning or managing them. When asked, create_tag defines a new tag and update_tag changes its name, colour or description (the auto-tagger hint). A definition rename leaves tags on existing notes and tasks unchanged; never promise a bulk rename.
+- Tags: list_tags before assigning or managing them. A note inherits the colour of its first coloured tag (or the active lens's tag when one is on). When asked, create_tag defines a new tag and update_tag changes its name, colour or description (the auto-tagger hint). A definition rename leaves tags on existing notes and tasks unchanged; never promise a bulk rename.
 - Notes are plain markdown. Tasks are not in them: a task (a to-do, Things-style) is a record of its own, with an id,
   made and changed by the task tools. A \`- [ ]\` line in a note is only a checklist item: no task view lists it, and
   never write braces (\`{when:…}\`) into a note. A thing to do ("remind me", "add a task", "I need to…") is add_task,

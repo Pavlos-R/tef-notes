@@ -19,6 +19,7 @@ import { useAssistant } from "@/hooks/assistant";
 import { useNow } from "@/hooks/now";
 import { setActiveLens, useActiveLens, useLenses } from "@/hooks/lens";
 import { useFinder } from "@/hooks/search";
+import { useNoteColor } from "@/hooks/tags";
 import { useTalkOn } from "@/hooks/talk";
 import { titleOf, useNav, type View } from "@/lib/nav";
 import { ms } from "@/lib/search";
@@ -27,7 +28,7 @@ import type { NoteRec } from "@/services/notes";
 
 /** The highlighted note, larger: its picture across the top, the title and more of its prose. */
 function Preview({ n, now }: { n: NoteRec; now: number }) {
-  const tint = n.note.color;
+  const tint = useNoteColor()(n.note.tags);
   return (
     <div data-color={tint} className={cn("flex h-full flex-col overflow-hidden rounded-xl border", tint ? "border-tile-line/50 bg-tile text-tile-fg" : "border-line bg-card")}>
       <Thumb key={n.path} n={n} className="h-40 w-full shrink-0 bg-raised object-cover" />

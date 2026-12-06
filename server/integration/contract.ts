@@ -83,12 +83,12 @@ test("keyset paging's filter: `id > last` sorted by id, beside a listing's own f
 
 test("noteColumns survive HTTP create/update; path and kind are immutable", async () => {
   const path = `notes/${id()}.md`;
-  const text = '---\ntitle: "Δοκιμή"\ncreated: 2026-11-14\npinned: true\narchived: true\ncolor: blue\ntags: [work, home]\n---\nBody\n';
+  const text = '---\ntitle: "Δοκιμή"\ncreated: 2026-11-14\npinned: true\narchived: true\ntags: [work, home]\n---\nBody\n';
   const rec = recordId(), n = await pb.create(s, rec, path, text);
   expect(n.rec).toBe(rec);                                   // the client's own record id, as tasks have theirs
   expect(await pb.call(s, record("notes", n.rec))).toMatchObject({ ...noteColumns(path, text), rev: 1, kind: "note" });
   await expect(pb.create(s, rec, `notes/${id()}.md`, text)).rejects.toBeInstanceOf(Conflict);   // its id taken: it landed before
-  expect(noteColumns(path, text)).toMatchObject({ title: "Δοκιμή", day: "2026-11-14", pinned: true, archived: true, color: "blue", tags: ["work", "home"] });
+  expect(noteColumns(path, text)).toMatchObject({ title: "Δοκιμή", day: "2026-11-14", pinned: true, archived: true, tags: ["work", "home"] });
   await expect(pb.create(s, recordId(), path, text)).rejects.toBeInstanceOf(Conflict);
   for (const patch of [{ path: "notes/moved.md" }, { kind: "capture" }]) {
     expect((await raw(record("notes", n.rec), "PATCH", { rev: n.rev, ...patch })).status).toBe(400);

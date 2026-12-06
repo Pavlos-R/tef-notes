@@ -6,7 +6,7 @@ import { NOTES } from "@/core/notes";
 export const RECENT = 60;                   // the prompt's index: every pinned note, then this many newest
 
 /** The index's view of a note: what indexLine and list_notes read. */
-export type Line = { path: string; title: string; tags: string[]; pinned: boolean; updated: number; archived?: boolean; color?: string };
+export type Line = { path: string; title: string; tags: string[]; pinned: boolean; updated: number; archived?: boolean };
 
 const DAY = 86_400_000;
 /** How long since a note was last edited, in whole days. */

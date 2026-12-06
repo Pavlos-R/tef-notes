@@ -5,7 +5,7 @@
 //     to change or delete like any they wrote.
 // Where an action sits is a layout's own (prefs `phone.noteHeader`, `desktop.noteHeader`): a `Slot` each, in order, a button in
 // the header, a row in its menu, or off. A header holds as many buttons as the owner pins (it scrolls when they overflow);
-// Delete and the colour are the menu's, always.
+// Delete is the menu's, always.
 // A run (`runMessage`, `ActionRun`): the client sends the message naming the note and the prompt as a chat of its own, with the
 // action's id beside it; the agent's server reads the action from the preferences and offers only the tools its `result`
 // needs (server/agent/src/note-action.ts), so a summary can't delete and a tidy can't touch another note. Its writes are the

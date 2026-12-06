@@ -99,7 +99,7 @@ function HeaderList({ layout }: { layout: Layout }) {
   const drag = useRowDrag((_g, id, over, after) => setHeader(layout, movedSlot(prefsNow()[layout].noteHeader, id, over, after)));
   return (
     <Group title="Note header" action={<Legend options={SLOT_PLACES} of={slotPlaceOf} />}
-      hint="Drag to reorder. The mic and the menu always stay; colour and Delete live in the menu.">
+      hint="Drag to reorder. The mic and the menu always stay; Delete lives in the menu.">
       <ul aria-label={`Note actions, ${layout === "phone" ? "Phone" : "Web"}`} className="divide-y divide-line">
         {slots.map(({ id, place }) => {
           const prompt = prompts.find((p) => p.id === id);

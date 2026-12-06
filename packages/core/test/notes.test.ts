@@ -5,12 +5,12 @@ import {
 } from "../src/notes";
 
 const P = "notes/20261005-garage-door-codes.md";
-const DOC = "---\ntitle: Garage door codes\ncreated: 2026-10-05\npinned: false\ncolor: yellow\ntags: [home]\n---\nBody in GitHub-flavored markdown.\n";
+const DOC = "---\ntitle: Garage door codes\ncreated: 2026-10-05\npinned: false\ntags: [home]\n---\nBody in GitHub-flavored markdown.\n";
 
 describe("parseNote", () => {
   it("reads the root CLAUDE.md example", () => {
     expect(parseNote(P, DOC)).toEqual({
-      id: "20261005-garage-door-codes", title: "Garage door codes", created: "2026-10-05", pinned: false, archived: false, color: "yellow",
+      id: "20261005-garage-door-codes", title: "Garage door codes", created: "2026-10-05", pinned: false, archived: false,
       tags: ["home"], body: "Body in GitHub-flavored markdown.\n",
     });
   });
@@ -26,10 +26,11 @@ describe("parseNote", () => {
     expect(parseNote(P, "---\ntitle: x\nno end")).toMatchObject({ title: "Garage door codes", body: "---\ntitle: x\nno end" });
   });
 
-  it("reads quoted strings, comments, block lists and odd colours", () => {
-    const md = `---\ntitle: "Say \\"hi\\": now" # greeting\ncreated: '2026-10-05'\ncolor: Magenta\ntags:\n  - home\n  - "a, b"\n---\nx`;
-    expect(parseNote(P, md)).toMatchObject({ title: 'Say "hi": now', created: "2026-10-05", tags: ["home", "a, b"], body: "x" });
-    expect(parseNote(P, md).color).toBeUndefined();
+  it("reads quoted strings, comments, block lists and ignores unknown keys", () => {
+    const md = `---\ntitle: "Say \\"hi\\": now" # greeting\ncreated: '2026-10-05'\ncolor: yellow\ntags:\n  - home\n  - "a, b"\n---\nx`;
+    expect(parseNote(P, md)).toEqual({
+      id: "20261005-garage-door-codes", title: 'Say "hi": now', created: "2026-10-05", pinned: false, archived: false, tags: ["home", "a, b"], body: "x",
+    });
     expect(parseNote(P, "---\ntitle: It''s\ntags: ['it''s', \"x\\\"y\", plain]\npinned: yes\n---\n")).toMatchObject({ title: "It''s", tags: ["it's", 'x"y', "plain"], pinned: true });
     expect(parseNote(P, "---\r\ntitle: CRLF\r\ntags: solo\r\n---\r\nbody\r\n")).toMatchObject({ title: "CRLF", tags: ["solo"], body: "body\r\n" });
   });
@@ -37,15 +38,15 @@ describe("parseNote", () => {
 
 describe("serializeNote", () => {
   it("writes title and created always, the flags only when set, in order", () => {
-    expect(serializeNote({ title: "Garage door codes", created: "2026-10-05", color: "yellow", tags: ["home"], pinned: true }, "Body\n"))
-      .toBe("---\ntitle: Garage door codes\ncreated: 2026-10-05\npinned: true\ncolor: yellow\ntags: [home]\n---\nBody\n");
+    expect(serializeNote({ title: "Garage door codes", created: "2026-10-05", tags: ["home"], pinned: true }, "Body\n"))
+      .toBe("---\ntitle: Garage door codes\ncreated: 2026-10-05\npinned: true\ntags: [home]\n---\nBody\n");
     expect(serializeNote({ title: "x", created: "2026-10-05", tags: [] }, "")).toBe("---\ntitle: x\ncreated: 2026-10-05\n---\n");
   });
 
   it("round-trips byte for byte, Greek, quotes and all", () => {
     const metas = [
       { title: "Κωδικοί γκαράζ — «πόρτα»", created: "2026-10-05", pinned: true, tags: ["σπίτι", "κλειδιά"] },
-      { title: 'He said "hi": ok', created: "2026-10-05", color: "pink" as const },
+      { title: 'He said "hi": ok', created: "2026-10-05", archived: true },
       { title: "#1 priority", created: "2026-10-05", tags: ["a, b", "[x]", "it's", "true", "2026"] },
       { title: "true", created: "2026-10-05", pinned: true },
       { title: "2026", created: "2026-10-05" },
@@ -72,15 +73,15 @@ describe("withFlags", () => {
   const md = serializeNote({ title: "T", created: "2026-10-05" }, "body\n");
 
   it("comes out as serializeNote would write it", () => {
-    const on = withFlags(P, md, { pinned: true, color: "blue", tags: ["a"] });
-    expect(on).toBe(serializeNote({ title: "T", created: "2026-10-05", pinned: true, color: "blue", tags: ["a"] }, "body\n"));
-    expect(withFlags(P, on, { pinned: false, color: null, tags: [] })).toBe(md);
+    const on = withFlags(P, md, { pinned: true, tags: ["a"] });
+    expect(on).toBe(serializeNote({ title: "T", created: "2026-10-05", pinned: true, tags: ["a"] }, "body\n"));
+    expect(withFlags(P, on, { pinned: false, tags: [] })).toBe(md);
     const shelved = withFlags(P, on, { archived: true, pinned: false });
-    expect(shelved).toBe(serializeNote({ title: "T", created: "2026-10-05", archived: true, color: "blue", tags: ["a"] }, "body\n"));
-    expect(shelved).toContain("archived: true\ncolor: blue");
+    expect(shelved).toBe(serializeNote({ title: "T", created: "2026-10-05", archived: true, tags: ["a"] }, "body\n"));
+    expect(shelved).toContain("archived: true\ntags: [a]");
     expect(parseNote(P, shelved)).toMatchObject({ archived: true, pinned: false });
-    expect(withFlags(P, shelved, { archived: false, color: null, tags: [] })).toBe(md);
-    expect(withFlags(P, on, { color: "green" })).toBe(serializeNote({ title: "T", created: "2026-10-05", pinned: true, color: "green", tags: ["a"] }, "body\n"));
+    expect(withFlags(P, shelved, { archived: false, tags: [] })).toBe(md);
+    expect(withFlags(P, on, { tags: ["b", "a"] })).toBe(serializeNote({ title: "T", created: "2026-10-05", pinned: true, tags: ["b", "a"] }, "body\n"));
   });
 
   it("keeps keys and quoting it doesn't know", () => {
@@ -89,7 +90,7 @@ describe("withFlags", () => {
   });
 
   it("adds frontmatter to a plain file, the body untouched", () => {
-    expect(withFlags(P, "# Codes\n\n1234\n", { color: "yellow" })).toBe("---\ntitle: Codes\ncreated: 2026-10-05\ncolor: yellow\n---\n# Codes\n\n1234\n");
+    expect(withFlags(P, "# Codes\n\n1234\n", { tags: ["home"] })).toBe("---\ntitle: Codes\ncreated: 2026-10-05\ntags: [home]\n---\n# Codes\n\n1234\n");
   });
 
   it("gives a plain file with no date of its own none: never `created: \"\"`, nor the day a flag was set", () => {
@@ -324,15 +325,15 @@ describe("reconcile", () => {
 
   it("only the flags differ: mine's flags win, base or not", () => {
     expect(reconcile(undefined, note({ pinned: true }, body), note({}, body))).toBe(note({ pinned: true }, body));
-    expect(reconcile(undefined, note({}, body), note({ color: "pink" }, body))).toBe(note({}, body));
-    expect(reconcile(note({}, body), note({ pinned: true }, body), note({ color: "blue" }, body))).toBe(note({ pinned: true }, body));
+    expect(reconcile(undefined, note({}, body), note({ archived: true }, body))).toBe(note({}, body));
+    expect(reconcile(note({}, body), note({ pinned: true }, body), note({ archived: true }, body))).toBe(note({ pinned: true }, body));
     expect(reconcile(note({ tags: ["a"] }, body), note({ tags: ["mine"] }, body), note({ tags: ["theirs"] }, body))).toBe(note({ tags: ["mine"] }, body));
   });
 
   it("colliding flags with body edits elsewhere: mine's flags, both bodies", () => {
     const base = note({}, body);
     const mine = note({ pinned: true }, body.replace("one", "ONE"));
-    const theirs = note({ color: "green" }, body.replace("three", "THREE"));
+    const theirs = note({ archived: true }, body.replace("three", "THREE"));
     expect(reconcile(base, mine, theirs)).toBe(note({ pinned: true }, "ONE\n\ntwo\n\nTHREE\n"));
   });
 

@@ -1,12 +1,11 @@
 // The right of a note's header: its actions (core/note-actions.ts), each where this layout's preferences put it
 // (`phone.noteHeader`, `desktop.noteHeader`): a button here, a row in the menu, or off. The app's own (attach, pin, ask,
 // copy markdown, copy link, download, archive) and the owner's assistant actions share the list; an assistant action is drawn
-// in the brand colour and turns while it runs. The colour and Delete are the menu's, always. A menu row carries "Pin to
+// in the brand colour and turns while it runs. Delete is the menu's, always. A menu row carries "Pin to
 // header"; the rest is set in Settings → Notes.
 import { Link } from "@tanstack/react-router";
 import { ArchiveRestore, ArrowUpToLine, EllipsisVertical, FileUp, Loader2, PenTool, SlidersHorizontal, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
-import { Swatches } from "@/components/note-actions";
 import { BUILTIN_ICON, PROMPT_ICON } from "@/components/note-action-icons";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,7 +13,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { BUILTIN_LABEL, idsAt, isBuiltin, placedAt, type Builtin, type PromptAction } from "@/core/note-actions";
-import type { Color } from "@/core/notes";
 import { useModel } from "@/hooks/agent";
 import { useLayout } from "@/hooks/media";
 import { prefsNow, setPrefs, usePrefs } from "@/hooks/prefs";
@@ -24,13 +22,13 @@ type Own = Exclude<Builtin, "attach">;
 const isOwn = (id: string): id is Own => isBuiltin(id) && id !== "attach";
 
 type Props = {
-  pinned: boolean; archived: boolean; color?: Color;
+  pinned: boolean; archived: boolean;
   /** "Download" or "Share": what taking the note out is called on this device. */
   saveVerb: string;
   /** The action whose run is on its way, by id. */
   running: string | null;
   onFile: () => void; onDraw: () => void; onPin: () => void; onAsk: () => void; onCopyMarkdown: () => void; onCopyLink: () => void;
-  onSave: () => void; onArchive: () => void; onColor: (c: Color | null) => void; onDelete: () => void; onRun: (a: PromptAction) => void;
+  onSave: () => void; onArchive: () => void; onDelete: () => void; onRun: (a: PromptAction) => void;
 };
 
 function IconButton({ label, children, ...p }: React.ComponentProps<typeof Button> & { label: string }) {
@@ -134,9 +132,6 @@ export function NoteHeaderActions(p: Props) {
       <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="More"><EllipsisVertical className="text-dim" /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56">
-          <DropdownMenuLabel className="text-faint text-xs">Colour</DropdownMenuLabel>
-          <Swatches value={p.color} onPick={p.onColor} />
-          <DropdownMenuSeparator />
           {assistant.length ? (
             <>
               <DropdownMenuLabel className="text-faint text-xs">Assistant</DropdownMenuLabel>

@@ -106,12 +106,19 @@ describe("a tick", () => {
 });
 
 describe("the notes", () => {
-  it("pinned first, each row opening its note", async () => {
-    const note = (id: string, pinned = false) => pb.put(`notes/${id}.md`, serializeNote({ title: `Note ${id}`, created: "2026-11-01", ...(pinned ? { pinned: true } : {}) }, "Some words.\n"));
-    note("a"); note("b", true);
+  it("pinned first, each row opening its note, inheriting its tag colour and lens precedence", async () => {
+    pb.tags.push({ id: "t1", name: "work", color: "blue", description: "" }, { id: "t2", name: "urgent", color: "red", description: "" });
+    const note = (id: string, o: { pinned?: boolean; tags?: string[] } = {}) =>
+      pb.put(`notes/${id}.md`, serializeNote({ title: `Note ${id}`, created: "2026-11-01", ...o }, "Some words.\n"));
+    note("a", { tags: ["urgent", "work"] }); note("b", { pinned: true });
     const f = await (await notesRoute(pb)).json() as NotesFeed;
     expect(f.notes[0]).toEqual({ id: "b", title: "Note b", peek: "Some words.", pinned: true, url: "/note/b" });
+    expect(f.notes[1]).toEqual({ id: "a", title: "Note a", peek: "Some words.", pinned: false, url: "/note/a", color: THEMES.oled.NOTE_COLORS.red });
     expect(f.notes.map((n) => n.id)).toEqual(["b", "a"]);
+
+    lensOn();
+    const fl = await (await notesRoute(pb)).json() as NotesFeed;
+    expect(fl.notes.map((n) => [n.id, n.color])).toEqual([["a", THEMES.nord.NOTE_COLORS.blue]]);
   });
 });
 

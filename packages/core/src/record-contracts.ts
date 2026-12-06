@@ -37,7 +37,7 @@ export const likeLit = (v: string) => lit(v.replace(/[\\%_]/g, "\\$&"));
 export function noteColumns(path: string, text: string) {
   const n = parseNote(path, text);
   return { path, text, title: n.title, day: /^\d{4}-\d{2}-\d{2}$/.test(n.created) ? n.created : "", pinned: n.pinned,
-    archived: n.archived, color: n.color ?? "", tags: n.tags };
+    archived: n.archived, tags: n.tags };
 }
 
 

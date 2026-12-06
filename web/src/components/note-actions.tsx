@@ -2,13 +2,12 @@
 // Both act on `paths` (one note, or the selection) through useBulk, so one note and many go the same way. The
 // tags and delete dialogs are the list's, opened from either; asking the agent and downloading need none.
 import { spring, useTempoTransition } from "@animate-ui/react/utils/motion";
-import { Archive, ArchiveRestore, Download, EllipsisVertical, Palette, Pin, Sparkles, Tag, Trash2, X, type LucideIcon } from "lucide-react";
+import { Archive, ArchiveRestore, Download, EllipsisVertical, Pin, Sparkles, Tag, Trash2, X, type LucideIcon } from "lucide-react";
 import { motion } from "motion/react";
 import { LiquidGlass } from "quick-liquid/react";
 import { useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
-import { colorPatch, pinPatch, tagState, tagUnion } from "@/core/bulk";
-import { COLORS, type Color } from "@/core/notes";
+import { pinPatch, tagState, tagUnion } from "@/core/bulk";
 import { TagEditor } from "@/components/tag-editor";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -16,7 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useBulk } from "@/hooks/bulk";
 import { useGlass } from "@/hooks/glass";
@@ -36,33 +35,18 @@ function useTargets(paths: string[]): NoteRec[] {
 
 const stop = (e: React.SyntheticEvent) => e.stopPropagation();       // a portal's events bubble to the tile under it
 
-/** The six tile tints; `value` is ringed, and picking it again takes the tint off (`onPick(null)`). */
-/** The colour swatches: they wrap in a narrow menu, never squeeze. */
-export function Swatches({ value, onPick }: { value?: Color; onPick: (c: Color | null) => void }) {
-  return (
-    <div className="flex flex-wrap gap-1.5 px-2 pb-2">
-      {COLORS.map((c) => (
-        <button key={c} type="button" data-color={c} aria-label={c} aria-pressed={value === c} onClick={() => onPick(value === c ? null : c)}
-          className={cn("size-6 shrink-0 rounded-full border-2 bg-tile", value === c ? "border-tile-fg" : "border-tile-line")} />
-      ))}
-    </div>
-  );
-}
-
-/** A colour is the tile's tint in the list; one note's own is ringed. */
 function useFlagActions(paths: string[]) {
   const recs = useTargets(paths), bulk = useBulk();
   const notes = recs.map((r) => r.note);
-  const color = recs.length === 1 ? notes[0].color : undefined;
   return {
-    pinned: notes.length > 0 && notes.every((n) => n.pinned), color,
+    pinned: notes.length > 0 && notes.every((n) => n.pinned),
     archived: notes.length > 0 && notes.every((n) => n.archived),
-    pin: () => bulk.flags(paths, pinPatch(notes)), paint: (c: Color | null) => bulk.flags(paths, colorPatch(c)),
+    pin: () => bulk.flags(paths, pinPatch(notes)),
     archive: () => void bulk.archive(paths),
   };
 }
 
-/** The tile's ⋮ (and a right-click): pin, colour, tags, ask the agent, download, archive, delete. */
+/** The tile's ⋮ (and a right-click): pin, tags, ask the agent, download, archive, delete. */
 export function TileMenu({ paths, open, onOpenChange, onTags, onDelete, className }: {
   paths: string[]; open: boolean; onOpenChange: (o: boolean) => void; onTags: () => void; onDelete: () => void; className?: string;
 }) {
@@ -110,9 +94,6 @@ function MenuItems({ paths, onTags, onDelete }: { paths: string[]; onTags: () =>
   return (
     <>
       <DropdownMenuItem onSelect={f.pin}><Pin /> {f.pinned ? "Unpin" : "Pin to top"}</DropdownMenuItem>
-      <DropdownMenuLabel className="text-faint text-xs">Colour</DropdownMenuLabel>
-      <Swatches value={f.color} onPick={f.paint} />
-      <DropdownMenuSeparator />
       <DropdownMenuItem onSelect={onTags}><Tag /> Tags…</DropdownMenuItem>
       <OutItems paths={paths} />
       <DropdownMenuSeparator />
@@ -144,10 +125,6 @@ function BulkTools({ paths, onTags, onDelete }: { paths: string[]; onTags: () =>
       <Button variant="ghost" size="icon-sm" aria-label={f.pinned ? "Unpin" : "Pin to top"} aria-pressed={f.pinned} title={f.pinned ? "Unpin" : "Pin to top"} onClick={f.pin}>
         <Pin className={f.pinned ? "fill-fg" : "text-dim"} />
       </Button>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="Colour" title="Colour"><Palette className="text-dim" /></Button></DropdownMenuTrigger>
-        <DropdownMenuContent align="end"><Swatches value={f.color} onPick={f.paint} /></DropdownMenuContent>
-      </DropdownMenu>
       <Button variant="ghost" size="icon-sm" aria-label="Tags" title="Tags" onClick={onTags}><Tag className="text-dim" /></Button>
       <Button variant="ghost" size="icon-sm" aria-label={f.archived ? "Unarchive" : "Archive"} title={f.archived ? "Unarchive" : "Archive"} onClick={f.archive}>
         {f.archived ? <ArchiveRestore className="text-dim" /> : <Archive className="text-dim" />}
@@ -184,10 +161,6 @@ function BulkDock({ paths, onTags, onDelete }: { paths: string[]; onTags: () => 
       <LiquidGlass config={glass} className="h-full rounded-full [&>.ql-content]:h-full">
         <div role="toolbar" aria-label="Actions on the selected notes" className="flex h-full items-center gap-0.5 px-2 py-1.5">
           <DockButton icon={Pin} label={f.pinned ? "Unpin" : "Pin"} on={f.pinned} aria-pressed={f.pinned} onClick={f.pin} />
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild><DockButton icon={Palette} label="Colour" /></DropdownMenuTrigger>
-            <DropdownMenuContent side="top" align="start" className="w-44"><Swatches value={f.color} onPick={f.paint} /></DropdownMenuContent>
-          </DropdownMenu>
           <DockButton icon={Tag} label="Tags" onClick={onTags} />
           <DockButton icon={f.archived ? ArchiveRestore : Archive} label={f.archived ? "Unarchive" : "Archive"} onClick={f.archive} />
           <DockButton icon={Trash2} label="Delete" danger onClick={onDelete} />

@@ -5,11 +5,12 @@
 import { tool } from "ai";
 import { z } from "zod";
 import * as pb from "@/core/client/pocketbase";
-import { fold, lensMemoryPath } from "@/core/notes";
-import { COLOR } from "./notes";
+import { COLORS, fold, lensMemoryPath } from "@/core/notes";
 import { patchOwnerPrefs } from "./prefs";
 import { toolModule, EVERY_RUN } from "./tool-policy";
 import { lensFields, LENS } from "./widgetTools";
+
+const COLOR = z.enum(COLORS).describe("The tag's colour");
 
 export const tagModule = toolModule(({ notes }) => ({
   list_tags: tool({

@@ -105,22 +105,26 @@ describe("what a heading offers", () => {
 });
 
 describe("the notes", () => {
-  const row = (id: string, p: Partial<FeedNoteSource> & { body?: string; color?: "blue" } = {}): FeedNoteSource => ({
-    path: `notes/${id}.md`, text: serializeNote({ title: `Note ${id}`, created: "2026-11-01", tags: [...(p.tags ?? [])], ...(p.color ? { color: p.color } : {}) }, p.body ?? ""),
+  const row = (id: string, p: Partial<FeedNoteSource> & { body?: string } = {}): FeedNoteSource => ({
+    path: `notes/${id}.md`, text: serializeNote({ title: `Note ${id}`, created: "2026-11-01", tags: [...(p.tags ?? [])] }, p.body ?? ""),
     tags: p.tags ?? [], pinned: p.pinned ?? false, archived: p.archived ?? false, updated: p.updated ?? 0,
   });
+  const defs = [
+    { rec: "t1", name: "work", color: "blue" as const, description: "" },
+    { rec: "t2", name: "urgent", color: "red" as const, description: "" },
+  ];
   it("pinned first, then the latest; no archived note, nor the memory file", () => {
     const f = notesFeed([row("old", { updated: 1 }), row("new", { updated: 5 }), row("pin", { pinned: true }), row("gone", { archived: true, updated: 9 }),
-      { ...row("memory"), path: "memory.md" }], [], null, DEFAULT_PREFS);
+      { ...row("memory"), path: "memory.md" }], [], null, DEFAULT_PREFS, defs);
     expect(f.notes.map((n) => n.id)).toEqual(["pin", "new", "old"]);
     expect(f).toMatchObject({ title: "Notes", url: "/notes", more: 0, look: DEFAULT_LOOK, lenses: [], ask: "/?ask=1" });
   });
-  it("a row peeks at the body as plain text and opens the note", () => {
-    const [n] = notesFeed([row("a", { body: "# Heading\n\nSome **bold** words and a [link](https://x.y).\n", color: "blue" })], [], null, DEFAULT_PREFS).notes;
+  it("a row peeks at the body as plain text, inherits its first coloured tag, and opens the note", () => {
+    const [n] = notesFeed([row("a", { tags: ["work"], body: "# Heading\n\nSome **bold** words and a [link](https://x.y).\n" })], [], null, DEFAULT_PREFS, defs).notes;
     expect(n).toEqual({ id: "a", title: "Note a", peek: "Some bold words and a link.", pinned: false, url: "/note/a", color: THEMES.oled.NOTE_COLORS.blue });
   });
-  it("is seen through the lens, in its theme", () => {
-    const f = notesFeed([row("a", { tags: ["work"], color: "blue" }), row("b")], [work], work, DEFAULT_PREFS);
+  it("is seen through the lens, in its theme, with the lens's tag winning the tile colour", () => {
+    const f = notesFeed([row("a", { tags: ["urgent", "work"] }), row("b")], [work], work, DEFAULT_PREFS, defs);
     expect(f.title).toBe("Notes · Work");
     expect(f.notes.map((n) => [n.id, n.color])).toEqual([["a", THEMES.light.NOTE_COLORS.blue]]);
   });

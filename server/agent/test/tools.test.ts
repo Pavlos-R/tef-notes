@@ -113,10 +113,10 @@ describe("read_note", () => {
 describe("list_notes", () => {
   it("filters the index, newest edit first, flags and tags only when set", async () => {
     pb.put("notes/a.md", file("a", "- x\n", "tags: [Home]\n"), { updated: "2026-10-04 12:00:00.000Z" });
-    pb.put("notes/b.md", file("b", "Codes\n", "pinned: true\ncolor: yellow\n"));
+    pb.put("notes/b.md", file("b", "Codes\n", "pinned: true\n"));
     pb.put("notes/c.md", file("c", "- x\n", "tags: [work]\n"));
     const s = await run(T.list_notes, { filter: "pinned" }) as { notes: object[] };
-    expect(s.notes).toEqual([{ path: "notes/b.md", title: "b", snippet: "Codes", flags: "pinned", color: "yellow", edited: expect.any(String) }]);
+    expect(s.notes).toEqual([{ path: "notes/b.md", title: "b", snippet: "Codes", flags: "pinned", edited: expect.any(String) }]);
   });
   it("archived notes only under their own filter", async () => {
     pb.put("notes/a.md", file("a", "- x\n"));

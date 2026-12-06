@@ -26,13 +26,13 @@ describe("pocketbase", () => {
   it("creates with the frontmatter copied into columns, and no Authorization", async () => {
     const f = reply(200, { id: "r1", path: "notes/a.md", rev: 1, text: "x", kind: "note" });
     stubFetch(f);
-    const text = "---\ntitle: Garage\ncreated: 2026-10-05\npinned: true\ncolor: yellow\ntags: [home]\n---\n1234\n";
+    const text = "---\ntitle: Garage\ncreated: 2026-10-05\npinned: true\ntags: [home]\n---\n1234\n";
     expect(await create(S, "r1", "notes/a.md", text)).toEqual({ rec: "r1", path: "notes/a.md", rev: 1, text: "x", kind: "note" });
     const { url, init, body } = sent(f);
     expect(url).toBe("https://n:8097/api/collections/notes/records");
     expect(init.method).toBe("POST");
     expect(init.headers).toEqual({ "Content-Type": "application/json" });
-    expect(body).toEqual({ id: "r1", path: "notes/a.md", text, title: "Garage", day: "2026-10-05", pinned: true, archived: false, color: "yellow", tags: ["home"] });
+    expect(body).toEqual({ id: "r1", path: "notes/a.md", text, title: "Garage", day: "2026-10-05", pinned: true, archived: false, tags: ["home"] });
   });
 
   it("an update names the rev it was based on; a stale one is a Conflict, a gone record null", async () => {

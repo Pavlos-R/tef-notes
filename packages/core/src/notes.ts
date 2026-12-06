@@ -18,9 +18,9 @@ export const COLORS = ["yellow", "orange", "red", "pink", "purple", "blue", "tea
 export type Color = (typeof COLORS)[number];
 
 /** `archived`: out of the lists, still found by search, links and the agent's tools. Never pinned as well (archivePatch). */
-type Flags = { pinned: boolean; archived: boolean; color?: Color; tags: string[] };
-/** A one-tap edit of the flags: only what is passed changes; `null` takes a colour off. */
-export type FlagEdit = Partial<Omit<Flags, "color">> & { color?: Color | null };
+type Flags = { pinned: boolean; archived: boolean; tags: string[] };
+/** A one-tap edit of the flags: only what is passed changes. */
+export type FlagEdit = Partial<Flags>;
 export type Note = { id: string; title: string; created: string; body: string } & Flags;
 /** What serializeNote writes: the title always, `created` when known (a new note's maker gives it), the flags only when set. */
 type Meta = { title: string; created: string } & Partial<Flags>;
@@ -45,9 +45,9 @@ export function attachmentOf(p: string): { noteId: string; name: string } | null
 
 // ---- frontmatter
 
-const KEYS = ["title", "created", "pinned", "archived", "color", "tags"] as const;
+const KEYS = ["title", "created", "pinned", "archived", "tags"] as const;
 /** The keys a one-tap edit sets (withFlags): where both sides changed one, reconcile lets mine win. */
-const FLAG_KEYS: readonly string[] = ["pinned", "archived", "color", "tags"];
+const FLAG_KEYS: readonly string[] = ["pinned", "archived", "tags"];
 
 type Front = { head: number; end: number; body: number; lines: string[]; eol: string };
 
@@ -136,7 +136,6 @@ export function parseNote(path: string, text: string): Note {
     else if (e.key === "created") n.created = unquote(v);
     else if (e.key === "pinned") n.pinned = truthy(v);
     else if (e.key === "archived") n.archived = truthy(v);
-    else if (e.key === "color") { const c = unquote(v).toLowerCase() as Color; if (COLORS.includes(c)) n.color = c; }
     else if (e.key === "tags")
       n.tags = v.startsWith("[") && v.endsWith("]") ? flowList(v)
         : v ? [unquote(v)].filter(Boolean)
@@ -156,7 +155,6 @@ function lineFor(k: (typeof KEYS)[number], m: Meta): string | null {
     case "created": { const c = m.created; return c ? `created: ${/^\d{4}-\d{2}-\d{2}/.test(c) ? c : scalar(c)}` : null; }
     case "pinned": return m.pinned ? "pinned: true" : null;
     case "archived": return m.archived ? "archived: true" : null;
-    case "color": return m.color ? `color: ${m.color}` : null;
     case "tags": return m.tags?.length ? `tags: [${m.tags.map(item).join(", ")}]` : null;
   }
 }
@@ -172,12 +170,10 @@ export function withBody(text: string, n: Note, body: string, title?: string): s
   return title && title !== n.title ? withKeys(kept, { ...n, title, body }, ["title"]) : kept;
 }
 
-/** The note with these flags, edited in place (withKeys). `color: null` clears. */
+/** The note with these flags, edited in place (withKeys). */
 export function withFlags(path: string, text: string, flags: FlagEdit): string {
   const set = Object.fromEntries(Object.entries(flags).filter(([, v]) => v !== undefined));
-  const n = parseNote(path, text), next: Note = {
-    ...n, ...set, color: flags.color === null ? undefined : (flags.color ?? n.color)
-  };
+  const n = parseNote(path, text), next: Note = { ...n, ...set };
   return withKeys(text, next, Object.keys(set));
 }
 
@@ -512,7 +508,7 @@ export function mergeDraft(start: string, draft: string, theirs: string): { text
 }
 
 /** Both sides edited a note: mine with theirs folded in, or null when the edits overlap. The flags
- *  (pinned, archived, color, tags) are one-tap toggles: where both sides' flag lines collide, mine win them
+ *  (pinned, archived, tags) are one-tap toggles: where both sides' flag lines collide, mine win them
  *  and the rest still merges. Edits that don't collide keep both sides' flags. */
 export function reconcile(base: string | undefined, mine: string, theirs: string): string | null {
   if (theirs === mine) return mine;

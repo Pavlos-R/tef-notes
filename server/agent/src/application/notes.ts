@@ -15,20 +15,20 @@ import { semantic, type Near } from "../semantic";
 
 export type Meta = {
   rec: string; path: string; kind: NoteKind; rev: number; text: string; title: string; tags: string[]; pinned: boolean;
-  archived: boolean; color?: string; updated: number; tainted: boolean;
+  archived: boolean; updated: number; tainted: boolean;
 };
 
 /** The text actually written, including any merge, for callers to present as they choose. */
 export type NoteSaved = { saved: string; rev: number; text: string } | { error: string };
 
 const PAGE = 500, TRIES = 3, RRF = 60;
-const FIELDS = "id,path,kind,rev,text,title,tags,pinned,archived,color,updated,tainted";
+const FIELDS = "id,path,kind,rev,text,title,tags,pinned,archived,updated,tainted";
 
 import { time, type LensScope } from "./metadata";
 
 const metaOf = (r: any): Meta => ({
   rec: r.id, path: r.path, kind: noteKindOf(r.kind), rev: r.rev, text: r.text ?? "", title: r.title || parseNote(r.path, r.text ?? "").title, tags: r.tags ?? [],
-  pinned: !!r.pinned, archived: !!r.archived, color: r.color || undefined, updated: time(r.updated), tainted: !!r.tainted,
+  pinned: !!r.pinned, archived: !!r.archived, updated: time(r.updated), tainted: !!r.tainted,
 });
 
 /** A search result; `match`: found by its words, its meaning, or both. */

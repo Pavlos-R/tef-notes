@@ -1,6 +1,6 @@
 // The open note, edited as it reads (src/editor: boxes tick in place, photos show), on the page note-page.tsx gives it. Its markdown
 // is one tap from the clipboard (Copy markdown). The title is editable in place, and a note just made
-// ("Untitled", empty) opens with it selected, ready to be typed over; pin, colour and tags are
+// ("Untitled", empty) opens with it selected, ready to be typed over; pin and tags are
 // one click each, written as the frontmatter edit the phone makes (withFlags). One top bar holds every tool and option of the
 // note: the format tools, attach, pin and ⋮. A note is pure markdown: tasks are records of their own (task-detail.tsx), and those linked to it show under its title.
 import { useQueryClient } from "@tanstack/react-query";
@@ -19,7 +19,7 @@ import { LinkedTasks } from "@/components/linked-tasks";
 import { SaveMark } from "@/components/save-mark";
 import { archivePatch } from "@/core/bulk";
 import { UNTITLED, pastedNote, type FlagEdit } from "@/core/notes";
-import { applyTags } from "@/core/tags";
+import { applyTags, reorderTags } from "@/core/tags";
 import { ago } from "@/core/days";
 import { NoteEditor, type NoteEditorHandle } from "@/components/note-editor";
 import { SelectionBar } from "@/components/selection-bar";
@@ -63,6 +63,11 @@ export function NotePane({ n, leading, onNote, onGone }: { n: NoteRec; leading?:
   /** A tag put on or taken off: written like any edit, at the note's rev. */
   const retag = async (add: string[], remove: string[] = []) => {
     try { await d.flush(); await write(n, (text, path) => applyTags(path, text, add, remove)); } catch (e) { toast.error(message(e)); }
+  };
+
+  /** A tag dragged to another spot: written like any edit, at the note's rev. */
+  const reorder = async (name: string, over: string, after: boolean) => {
+    try { await d.flush(); await write(n, (text, path) => reorderTags(path, text, name, over, after)); } catch (e) { toast.error(message(e)); }
   };
 
   /** Lines of markdown (files already uploaded) into the body at the cursor: one to a paragraph in the editor. */
@@ -121,9 +126,9 @@ export function NotePane({ n, leading, onNote, onGone }: { n: NoteRec; leading?:
         {uploading ? <Loader2 className="mr-1 size-4 animate-spin text-dim" /> : null}
         <MicButton variant="bar" onText={(t) => ed?.insertText(t)} />
         <input ref={file} type="file" accept={ATTACHABLE} multiple hidden onChange={(e) => { void attach([...(e.target.files ?? [])]); e.target.value = ""; }} />
-        <NoteHeaderActions pinned={!!note.pinned} archived={!!note.archived} color={note.color} saveVerb={out.verb} running={running ? runs.run?.meta.action.id ?? null : null}
+        <NoteHeaderActions pinned={!!note.pinned} archived={!!note.archived} saveVerb={out.verb} running={running ? runs.run?.meta.action.id ?? null : null}
           onFile={() => file.current?.click()} onDraw={() => { void openDrawing(note.id, null); }} onPin={() => { void flag({ pinned: !note.pinned }); }}
-          onAsk={() => { void sendOut("ask"); }} onSave={() => { void sendOut("save"); }} onColor={(color) => { void flag({ color }); }}
+          onAsk={() => { void sendOut("ask"); }} onSave={() => { void sendOut("save"); }}
           onCopyMarkdown={() => { void navigator.clipboard.writeText(d.body).then(() => toast("Markdown copied")); }}
           onCopyLink={() => { void navigator.clipboard.writeText(location.origin + noteHref(note.id)); toast("Link copied"); }}
           onArchive={() => { void flag(archivePatch([note])).then(() => toast(note.archived ? "Brought back from the archive" : "Archived")); }}
@@ -152,7 +157,7 @@ export function NotePane({ n, leading, onNote, onGone }: { n: NoteRec; leading?:
             {note.archived ? <span className="flex items-center gap-1"><Archive className="size-3" /> Archived</span> : null}
             <span className="tabular-nums">{note.created}</span>
             <span className="tabular-nums">edited {ago(ms(n.updated), now)}</span>
-            <TagEditor tags={note.tags} onAdd={(t) => void retag([t])} onRemove={(t) => void retag([], [t])} onTag={filterTag} />
+            <TagEditor tags={note.tags} onAdd={(t) => void retag([t])} onRemove={(t) => void retag([], [t])} onReorder={(name, over, after) => void reorder(name, over, after)} onTag={filterTag} />
           </div>
           <LinkedTasks n={n} className="mb-6" />
           <NoteEditor ref={editor} key={note.id} noteId={note.id} markdown={d.body} onChange={d.setBody} onTainted={d.taint} onFiles={(f) => void attach(f)} onNote={onNote} onDrawing={(name) => { void openDrawing(note.id, name); }} onEditor={setEd} />

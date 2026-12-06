@@ -2,6 +2,7 @@
 // tags are its frontmatter `tags:` line, copied into the `tags` column by noteColumns like every flag. Deleting a
 // definition leaves notes alone; renaming a tag is the server's (record-protocol.ts `tags.rename`), so every item carrying it follows. The server tags notes itself (its `autotagged` column);
 // a client's own tag edits go through applyTags. The calls to the server: record-protocol.ts `tags`.
+import type { Lens } from "./lens";
 import { fold, parseNote, withFlags, type Color } from "./notes";
 import type { Task } from "./todo";
 
@@ -93,6 +94,23 @@ export function applyTags(path: string, text: string, add: string[], remove: str
   return next.length === have.length && next.every((t, i) => t === have[i]) ? text : withFlags(path, text, { tags: next });
 }
 
+/** `tags` with `name` moved before (or `after`) `over` (case and tonos folded); unchanged when either is missing or they are the same. */
+export function movedTag(tags: readonly string[], name: string, over: string, after: boolean): string[] {
+  const from = tags.findIndex((t) => same(t, name)), toOver = tags.findIndex((t) => same(t, over));
+  if (from < 0 || toOver < 0 || from === toOver) return [...tags];
+  const moving = tags[from];
+  const rest = tags.filter((_, i) => i !== from);
+  const at = rest.findIndex((t) => same(t, over)) + (after ? 1 : 0);
+  return [...rest.slice(0, at), moving, ...rest.slice(at)];
+}
+
+/** `text` with `name` moved before (or `after`) `over` in its `tags:` list. Returns `text` itself when the order doesn't change. */
+export function reorderTags(path: string, text: string, name: string, over: string, after: boolean): string {
+  const have = parseNote(path, text).tags;
+  const next = movedTag(have, name, over, after);
+  return next.every((t, i) => t === have[i]) ? text : withFlags(path, text, { tags: next });
+}
+
 /** A search box's text split into `#tag` words and the rest: `#home keys` → tags ["home"], text "keys". A lone `#`
  *  (a tag about to be typed) is neither. */
 export function parseTagQuery(q: string): { tags: string[]; text: string } {
@@ -163,10 +181,33 @@ export function matchesTask(q: string): (task: Task) => boolean {
   return (task) => matchesTags(task.tags, tags) && words.every((word) => fold(`${task.title}\n${task.notes}\n${task.tags.join(" ")}`).includes(word));
 }
 
+/** A tag definition's own colour, or undefined when it has none. */
+const defColor = (defs: readonly TagDef[], name: string): Color | undefined =>
+  defs.find((d) => same(d.name, name))?.color;
+
 /** A definition's colour, or gray: what a badge is painted with. */
-export const tagColor = (defs: TagDef[], name: string): Color =>
-  defs.find((d) => same(d.name, name))?.color ?? "gray";
+export const tagColor = (defs: readonly TagDef[], name: string): Color =>
+  defColor(defs, name) ?? "gray";
 
 /** A definition's description, trimmed, or empty when the tag is undefined or has none. */
-export const tagDescription = (defs: TagDef[], name: string): string =>
+export const tagDescription = (defs: readonly TagDef[], name: string): string =>
   (name ? defs.find((d) => same(d.name, name))?.description.trim() : undefined) ?? "";
+
+/** A note's tile colour, derived from its tags (never stored on the note):
+ *  - with an active lens that includes tags, the first coloured tag on the note that belongs to the lens wins;
+ *  - otherwise (no lens, an exclude-only lens, or no matching lens tag has a colour), the note's first coloured tag wins;
+ *  - undefined when none of the note's tags has a colour (the tile stays neutral). */
+export function noteColor(tags: readonly string[], defs: readonly TagDef[], lens?: Pick<Lens, "tags"> | null): Color | undefined {
+  if (lens?.tags.length) {
+    for (const t of tags) {
+      if (!lens.tags.some((lt) => same(lt, t))) continue;
+      const c = defColor(defs, t);
+      if (c) return c;
+    }
+  }
+  for (const t of tags) {
+    const c = defColor(defs, t);
+    if (c) return c;
+  }
+  return undefined;
+}

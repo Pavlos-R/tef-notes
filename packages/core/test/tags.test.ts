@@ -1,9 +1,10 @@
 import { describe, expect, it, test } from "bun:test";
+import { serializeNote, type Color } from "../src/notes";
 import { tags as tagCalls, type RecordTransport } from "../src/record-protocol";
-import { absorbTags, allTagNames, dropTyping, GUESS_DELAY, liveTags, tagDescription, tagGuesser, matchesTask, parseTagQuery, suggestTags, typingTag, undefinedTags, type TagDef } from "../src/tags";
+import { absorbTags, allTagNames, dropTyping, GUESS_DELAY, liveTags, movedTag, noteColor, reorderTags, tagDescription, tagGuesser, matchesTask, parseTagQuery, suggestTags, typingTag, undefinedTags, type TagDef } from "../src/tags";
 import { newTask } from "../src/todo";
 
-const def = (name: string): TagDef => ({ rec: name, name, description: "" });
+const def = (name: string, color?: Color): TagDef => ({ rec: name, name, color, description: "" });
 
 describe("parseTagQuery", () => {
   it("splits #tags from the words, and ignores a lone #", () => {
@@ -115,5 +116,49 @@ describe("tags guessed while a task is typed", () => {
       await new Promise((r) => setTimeout(r, GUESS_DELAY + 100));
       expect(calls).toHaveLength(2);
     }
+  });
+});
+
+describe("noteColor", () => {
+  const defs = [def("work", "blue"), def("clients", "teal"), def("urgent", "red"), def("Σπίτι", "green"), def("plain"), def("muted", "gray")];
+
+  it("uses the first coloured tag in order, skipping uncoloured or undefined tags", () => {
+    expect(noteColor([], defs)).toBeUndefined();
+    expect(noteColor(["plain", "unknown"], defs)).toBeUndefined();
+    expect(noteColor(["plain", "unknown", "urgent", "work"], defs)).toBe("red");
+    expect(noteColor(["work", "urgent"], defs)).toBe("blue");
+    expect(noteColor(["σπιτι"], defs)).toBe("green");
+    expect(noteColor(["muted", "work"], defs)).toBe("gray");
+  });
+
+  it("prefers a coloured tag from the active lens, falling back to the note's first coloured tag", () => {
+    const work = { tags: ["work"] };
+    const both = { tags: ["work", "clients"] };
+    const plain = { tags: ["plain"] };
+    const excludeOnly = { tags: [] };
+    expect(noteColor(["urgent", "work"], defs, work)).toBe("blue");
+    expect(noteColor(["urgent", "clients", "work"], defs, both)).toBe("teal");
+    expect(noteColor(["urgent", "work", "clients"], defs, both)).toBe("blue");
+    expect(noteColor(["plain", "urgent"], defs, plain)).toBe("red");
+    expect(noteColor(["urgent", "work"], defs, excludeOnly)).toBe("red");
+    expect(noteColor(["urgent", "WORK"], defs, work)).toBe("blue");
+  });
+});
+
+describe("movedTag and reorderTags", () => {
+  it("moves a tag before or after another, case and tonos folded", () => {
+    expect(movedTag(["a", "b", "c"], "c", "a", false)).toEqual(["c", "a", "b"]);
+    expect(movedTag(["a", "b", "c"], "a", "c", true)).toEqual(["b", "c", "a"]);
+    expect(movedTag(["a", "b", "c"], "a", "b", true)).toEqual(["b", "a", "c"]);
+    expect(movedTag(["Σπίτι", "work"], "work", "σπιτι", false)).toEqual(["work", "Σπίτι"]);
+    expect(movedTag(["a", "b"], "a", "a", false)).toEqual(["a", "b"]);
+    expect(movedTag(["a", "b"], "missing", "a", false)).toEqual(["a", "b"]);
+  });
+
+  it("rewrites frontmatter tags in place and returns text unchanged on no-op", () => {
+    const p = "notes/20261005-a.md";
+    const md = serializeNote({ title: "A", created: "2026-10-05", tags: ["a", "b", "c"] }, "body\n");
+    expect(reorderTags(p, md, "c", "a", false)).toBe(serializeNote({ title: "A", created: "2026-10-05", tags: ["c", "a", "b"] }, "body\n"));
+    expect(reorderTags(p, md, "a", "b", false)).toBe(md);
   });
 });

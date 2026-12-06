@@ -35,6 +35,7 @@ import { useNoteView } from "@/hooks/note-view";
 import { useNow } from "@/hooks/now";
 import { useSavedScroll } from "@/hooks/scroll";
 import { useTagNames } from "@/hooks/tag-names";
+import { useNoteColor } from "@/hooks/tags";
 import { useNotePictures } from "@/hooks/thumbs";
 import { Mosaic } from "./note-pictures";
 import { arm } from "@/lib/morph";
@@ -46,9 +47,10 @@ import type { NoteRec } from "@/services/notes";
 /** The keys held down on a click or key press: what decides between opening a note and selecting it. */
 type Modifiers = { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean };
 
-/** A note as a Keep tile: its picture across the top, the title, the opening prose, tags, then pin and age. A note with a colour
- *  wears it as the tile's tint. On hover a checkbox selects it and a ⋮ opens its actions (a right-click does too); under a finger
- *  both are always there, and holding the tile opens the same menu. */
+/** A note as a Keep tile: its picture across the top, the title, the opening prose, tags, then pin and age. A note inherits
+ *  the colour of its first coloured tag (or the active lens's tag when one is on) as the tile's tint. On hover a checkbox
+ *  selects it and a ⋮ opens its actions (a right-click does too); under a finger both are always there, and holding the tile
+ *  opens the same menu. */
 export function Tile({ id, n, link, now, selecting = false, selected = false, menuPaths, why, onPick, onCheck, onHold, onTag, onTags, onDelete }: {
   id: string; n: NoteRec; link: AppLink; now: number; selecting?: boolean; selected?: boolean; menuPaths: string[];
   /** The assistant's reason this note fits (search), shown for its prose. */
@@ -70,7 +72,7 @@ export function Tile({ id, n, link, now, selecting = false, selected = false, me
   const hold = useLongPress((at) => (onHold ? onHold(at) : phone && onCheck ? onCheck() : setMenu(true)), { menu: !!onHold || !phone || !onCheck });
   // The note's page and its pictures' list fetched ahead on a hover or a touch, as a link's would be
   const intent = useIntent(() => link);
-  const tint = n.note.color;
+  const tint = useNoteColor()(n.note.tags);
   // A plain click or Enter opens the note (note-list's `pick`): the tile is what the note's page grows out of (lib/morph.ts)
   const open = (e: Modifiers) => {
     if (!selecting && !e.shiftKey && !e.ctrlKey && !e.metaKey && ref.current) arm(n.note.id, ref.current);

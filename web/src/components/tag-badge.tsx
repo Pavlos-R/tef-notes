@@ -12,11 +12,11 @@ export function TagBadge({ name, onClick, onRemove, className }: { name: string;
   return (
     <span data-color={color} className={cn(look, onRemove ? "pr-0.5" : "")}>
       {onClick ? (
-        <button type="button" onClick={(e) => { e.stopPropagation(); onClick(); }} aria-label={`Notes tagged ${name}`}
+        <button type="button" draggable={false} onClick={(e) => { e.stopPropagation(); onClick(); }} aria-label={`Notes tagged ${name}`}
           className="h-full rounded-md px-1.5 hover:underline">{label}</button>
       ) : <span className="px-1.5">{label}</span>}
       {onRemove ? (
-        <button type="button" aria-label={`Remove tag ${name}`} onClick={(e) => { e.stopPropagation(); onRemove(); }}
+        <button type="button" data-drag-skip aria-label={`Remove tag ${name}`} onClick={(e) => { e.stopPropagation(); onRemove(); }}
           className="mr-0.5 rounded opacity-60 hover:opacity-100"><X className="size-3" /></button>
       ) : null}
     </span>

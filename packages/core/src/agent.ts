@@ -221,7 +221,6 @@ export function flagLine(i: WriteInput, change = false) {
   const parts = [
     i.archived != null && change && (i.archived ? "archive it" : "take it out of the archive"),
     i.pinned != null && !(change && i.archived) && (change ? (i.pinned ? "pin it" : "unpin it") : i.pinned && "pinned"),
-    i.color ? `${change ? "colour " : ""}${i.color}` : change && i.color === null && "no colour",
     i.tags && (i.tags.length ? `tags: ${i.tags.join(", ")}` : change && "no tags"),
   ].filter((x): x is string => !!x);
   return cap(parts.join(change ? ", " : " · "));

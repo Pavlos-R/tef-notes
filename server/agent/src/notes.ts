@@ -7,7 +7,7 @@ import { z } from "zod";
 import { cardKey, noteCardOf, taskCardOf, type Card, type NoteCard } from "@/core/agent";
 import { inheritTags, inLens } from "@/core/lens";
 import { noteReadOf } from "@/core/note-read";
-import { appendToNote, COLORS, isMemoryPath, isNotePath, lensMemoryPath, MEMORY, NOTES, parseNote, serializeNote, snippetOf, withBody, withFlags } from "@/core/notes";
+import { appendToNote, isMemoryPath, isNotePath, lensMemoryPath, MEMORY, NOTES, parseNote, serializeNote, snippetOf, withBody, withFlags } from "@/core/notes";
 import { cardLines, withSummaries } from "@/core/link-summary";
 import * as pb from "@/core/client/pocketbase";
 import { localDay } from "@/core/days";
@@ -104,8 +104,6 @@ export function readAt(messages: ModelMessage[], path: string, rev: number): str
   return null;
 }
 
-export const COLOR = z.enum(COLORS).describe("The note's colour: its card's tint in the list");
-
 /** A run's write to a note: to the note it was pressed on, and no other. */
 const onlyNote = (note: string, { path }: { path: string }) => (path === note ? null : `This action changes ${note} and no other note.`);
 
@@ -155,7 +153,7 @@ export const noteModule = toolModule(({ notes, todo, fromPage }) => ({
       const now = Date.now(), { list, left_out } = capList(newest((await notes.list()).filter((n) => n.path.startsWith(NOTES) && keep(n))), limit);
       return {
         notes: list.map((n) => ({ path: n.path, title: n.title, snippet: snippetOf(parseNote(n.path, n.text).body), ...(n.tags.length ? { tags: n.tags } : {}),
-          ...(flagsOf(n) ? { flags: flagsOf(n) } : {}), ...(n.color ? { color: n.color } : {}), edited: ago(n.updated, now) })),
+          ...(flagsOf(n) ? { flags: flagsOf(n) } : {}), edited: ago(n.updated, now) })),
         ...(left_out ? { left_out } : {}),
       };
     },
@@ -232,7 +230,6 @@ export const noteModule = toolModule(({ notes, todo, fromPage }) => ({
       title: z.string().min(1).max(80).describe("A few words, what they'd search for"),
       body: z.string().describe("Markdown body"),
       pinned: z.boolean().optional().describe("At the top of the list"),
-      color: COLOR.optional(),
       tags: TAGS.optional(),
     }),
     execute: async ({ title, body, tags, ...flags }, { messages }) => {
@@ -306,12 +303,11 @@ export const noteModule = toolModule(({ notes, todo, fromPage }) => ({
   }),
 
   set_note_flags: tool({
-    description: "Pin or unpin a note, archive it (out of the lists, still searchable; archiving unpins it) or bring it back, set its colour, or replace its tags. Only the fields you pass change. The user confirms it.",
+    description: "Pin or unpin a note, archive it (out of the lists, still searchable; archiving unpins it) or bring it back, or replace its tags. Only the fields you pass change. The user confirms it.",
     inputSchema: z.object({
       path: z.string().describe("notes/<file>.md"),
       pinned: z.boolean().optional(),
       archived: z.boolean().optional().describe("Put away: out of the lists and the index, still found by search"),
-      color: COLOR.nullable().optional().describe("Its card's tint in the list; null clears it"),
       tags: TAGS.optional().describe("The complete new tag list; [] clears it"),
     }),
     execute: async ({ path, tags, ...flags }) => {

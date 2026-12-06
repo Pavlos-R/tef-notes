@@ -1,7 +1,7 @@
 // Doing one thing to many notes at once (the list's multi-select), on both apps: what a button's patch is when the
 // notes disagree, how a tag stands across them, and how a selection grows. Pure: each app applies the result its own
 // way (the phone to SQLite, the laptop over the server's rev check).
-import { fold, type Color } from "./notes";
+import { fold } from "./notes";
 
 type Flagged = { pinned: boolean };
 
@@ -12,9 +12,6 @@ export const pinPatch = (ns: Flagged[]): { pinned: boolean } => ({ pinned: !ns.e
  *  would put it on top of. */
 export const archivePatch = (ns: { archived: boolean }[]): { archived: boolean; pinned?: false } =>
   ns.every((n) => n.archived) ? { archived: false } : { archived: true, pinned: false };
-
-/** The same colour on every note, its card's tint in the list; null takes the tint off. */
-export const colorPatch = (color: Color | null): { color: Color | null } => ({ color });
 
 type TagState = "all" | "some" | "none";
 

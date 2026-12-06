@@ -30,6 +30,7 @@ import { isNotePath, parseNote, snippetOf } from "./notes";
 import { DEFAULT_PREFS, OPENING_LISTS, type OpeningList, type Prefs } from "./prefs";
 import { TASK_LIST_LABEL } from "./things";
 import { taskUrl } from "./push";
+import { noteColor, type TagDef } from "./tags";
 import { THEMES, withAccent, type Palette, type Theme } from "./theme";
 import { PDF } from "./photos";
 import { clipOf, fromPost } from "./share";
@@ -164,7 +165,7 @@ export function newTaskOf(raw: unknown): NewTask | null {
 
 // ---- notes
 
-/** A note's row. `peek`: the opening of its body as plain text. `color`: its own, when it has one, in the look's theme. */
+/** A note's row. `peek`: the opening of its body as plain text. `color`: derived from its tags (and active lens), in the look's theme. */
 type FeedNote = { id: string; title: string; peek: string; pinned: boolean; url: string; color?: { bg: string; fg: string; line: string } };
 export type NotesFeed = Switches & { contract: number; title: string; url: string; notes: FeedNote[]; more: number; look: Look };
 
@@ -175,12 +176,12 @@ export type FeedNoteSource = { path: string; text: string; tags: readonly string
 const noteUrl = (id: string) => `/note/${encodeURIComponent(id)}`;
 
 /** The notes as a feed: pinned first, then the latest changed, under `lens`; no archived note, nor the memory file. */
-export function notesFeed(rows: readonly FeedNoteSource[], lenses: readonly Lens[], lens: Lens | null, prefs: Pick<Prefs, "theme" | "accent">): NotesFeed {
+export function notesFeed(rows: readonly FeedNoteSource[], lenses: readonly Lens[], lens: Lens | null, prefs: Pick<Prefs, "theme" | "accent">, tags: readonly TagDef[] = []): NotesFeed {
   const theme = THEMES[lensTheme(lens, prefs.theme)];
   const all = rows.filter((r) => isNotePath(r.path) && !r.archived && inLens(lens, r))
     .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updated - a.updated);
   const notes = all.slice(0, FEED_LIMITS.notes).map((r): FeedNote => {
-    const n = parseNote(r.path, r.text), color = n.color ? theme.NOTE_COLORS[n.color] : undefined;
+    const n = parseNote(r.path, r.text), c = noteColor(n.tags, tags, lens), color = c ? theme.NOTE_COLORS[c] : undefined;
     return { id: n.id, title: n.title, peek: snippetOf(n.body, FEED_LIMITS.peek), pinned: r.pinned, url: noteUrl(n.id), ...(color ? { color } : {}) };
   });
   return { contract: COMPANION_CONTRACT, title: heading("Notes", lens), url: "/notes", notes, more: all.length - notes.length, look: ownerLook(prefs, lens), ...switchesOf(lenses, lens) };

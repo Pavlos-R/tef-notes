@@ -36,8 +36,9 @@ function scrollerOf(el: HTMLElement): HTMLElement | null {
   return null;
 }
 
-/** `onMove(group, id, over, after)`: row `id` was dropped before (or `after`) the row `over`, both in `group`. */
-export function useRowDrag(onMove: (group: string, id: string, over: string, after: boolean) => void): (group: string, id: string) => RowDrag {
+/** `onMove(group, id, over, after)`: item `id` was dropped before (or `after`) item `over`, both in `group`.
+ *  `axis`: `"y"` for vertical rows (default), `"x"` for horizontal / wrapping chips. */
+export function useRowDrag(onMove: (group: string, id: string, over: string, after: boolean) => void, axis: "y" | "x" = "y"): (group: string, id: string) => RowDrag {
   const [held, setHeld] = useState<Held | null>(null);
   const [over, setOver] = useState<Over | null>(null);
   const press = useRef<Press | null>(null);
@@ -52,13 +53,40 @@ export function useRowDrag(onMove: (group: string, id: string, over: string, aft
     const x0 = e.clientX, y0 = e.clientY;
     press.current = p;
 
-    /** Where the pointer is among the group's rows. */
+    /** Where the pointer is among the group's items. */
     const locate = () => {
       const at = document.elementFromPoint(p.x, p.y)?.closest<HTMLElement>("[data-drag-id]");
       let next: Over | null = null;
-      if (at && at.dataset.dragGroup === group && at.dataset.dragId !== id) {
-        const r = at.getBoundingClientRect();
-        next = { id: at.dataset.dragId!, after: p.y > r.top + r.height / 2 };
+      if (at && at.dataset.dragGroup === group) {
+        if (at.dataset.dragId !== id) {
+          const r = at.getBoundingClientRect();
+          next = { id: at.dataset.dragId!, after: axis === "x" ? p.x > r.left + r.width / 2 : p.y > r.top + r.height / 2 };
+        }
+      } else if (axis === "x") {
+        // Horizontal chips have gaps between them and open space at either end: find the nearest chip in the group
+        const items = [...document.querySelectorAll<HTMLElement>("[data-drag-id]")].filter((el) => el.dataset.dragGroup === group);
+        if (items.length) {
+          let minL = Infinity, maxR = -Infinity, minT = Infinity, maxB = -Infinity;
+          const rects = items.map((el) => {
+            const r = el.getBoundingClientRect();
+            if (r.left < minL) minL = r.left;
+            if (r.right > maxR) maxR = r.right;
+            if (r.top < minT) minT = r.top;
+            if (r.bottom > maxB) maxB = r.bottom;
+            return { el, r };
+          });
+          if (p.x >= minL - 48 && p.x <= maxR + 48 && p.y >= minT - 32 && p.y <= maxB + 32) {
+            let best: { el: HTMLElement; r: DOMRect; dy: number; dx: number } | null = null;
+            for (const { el, r } of rects) {
+              const dy = p.y < r.top ? r.top - p.y : p.y > r.bottom ? p.y - r.bottom : 0;
+              const dx = p.x < r.left ? r.left - p.x : p.x > r.right ? p.x - r.right : 0;
+              if (!best || dy < best.dy || (dy === best.dy && dx < best.dx)) best = { el, r, dy, dx };
+            }
+            if (best && best.el.dataset.dragId !== id) {
+              next = { id: best.el.dataset.dragId!, after: p.x > best.r.left + best.r.width / 2 };
+            }
+          }
+        }
       }
       if (next?.id !== p.over?.id || next?.after !== p.over?.after) { p.over = next; setOver(next); }
     };
@@ -145,7 +173,7 @@ export function useRowDrag(onMove: (group: string, id: string, over: string, aft
         if (e.button !== 0 || !e.isPrimary) return;
         press.current?.stop();                                              // one whose pointerup was lost (let go outside the window)
         const target = e.target as Element;
-        if (!e.currentTarget.contains(target)) return;                      // a portal's press (the row's menu) bubbles here through React
+        if (!e.currentTarget.contains(target) || target.closest("[data-drag-skip]")) return;   // a portal's press or an explicit skip (a chip's ×)
         begin(e, group, id);
       },
     },

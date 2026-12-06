@@ -12,6 +12,7 @@ import { lensAllowedTags, tagAllowedInLens, type Lens } from "@/core/lens";
 import { fold } from "@/core/notes";
 import { Pick } from "@/components/pick";
 import { TagBadge } from "@/components/tag-badge";
+import { useRowDrag, type RowDrag } from "@/hooks/drag";
 import { useActiveLens } from "@/hooks/lens";
 import { useNarrow } from "@/hooks/media";
 import { useLeaving } from "@/hooks/presence";
@@ -55,24 +56,35 @@ function TagSheet({ names, tags, lens, onAdd, onRemove }: {
 }
 
 /** A tag popping in from half its size with a fade, shrinking out when taken off (and then out of the tab order, its focus handed on). */
-function Chip({ children }: { children: ReactNode }) {
+function Chip({ drag, children }: { drag?: RowDrag; children: ReactNode }) {
   const ref = useLeaving<HTMLSpanElement>();
   const pop = useTempoTransition(spring.pop), reflow = useTempoTransition(spring.reflow), fade = useTempoTransition(transition.fade), out = useTempoTransition(transition.popOut);
   const half = { opacity: 0, scale: 0.5 };
   return (
-    <motion.span ref={ref} layout="position" className="inline-flex" initial={half} animate={{ opacity: 1, scale: 1, transition: { ...pop, opacity: fade } }}
+    <motion.span ref={ref} layout="position" {...drag?.props}
+      className={cn("relative inline-flex", drag && "cursor-grab select-none")}
+      initial={half} animate={{ opacity: drag?.dragging ? 0.4 : 1, scale: 1, transition: { ...pop, opacity: fade } }}
       exit={{ ...half, transition: out }} transition={{ layout: reflow }}>
+      {drag?.mark ? (
+        <span aria-hidden className={cn("pointer-events-none absolute inset-y-0.5 z-10 w-0.5 rounded-full bg-brand", drag.mark === "before" ? "-left-1.5" : "-right-1.5")} />
+      ) : null}
       {children}
     </motion.span>
   );
 }
 
-export function TagEditor({ tags, dim = [], unscoped = false, onAdd, onRemove, onTag }: {
-  tags: string[]; dim?: string[]; unscoped?: boolean; onAdd: (name: string) => void; onRemove: (name: string) => void; onTag?: (name: string) => void;
+export function TagEditor({ tags, dim = [], unscoped = false, onAdd, onRemove, onReorder, onTag }: {
+  tags: string[]; dim?: string[]; unscoped?: boolean; onAdd: (name: string) => void; onRemove: (name: string) => void;
+  /** Passed inside a note so its tags can be dragged into order (deciding which coloured tag tints the note). */
+  onReorder?: (name: string, over: string, after: boolean) => void;
+  onTag?: (name: string) => void;
 }) {
   const activeLens = useActiveLens();
   const lens = unscoped ? null : activeLens;
   const allNames = useTagNames(), list = useId();
+  const group = `tags:${list}`;
+  const chipDrag = useRowDrag((_g, id, over, after) => onReorder?.(id, over, after), "x");
+  const reorderable = !!onReorder && tags.length > 1;
   const names = useMemo(() => {
     if (!lens) return allNames;
     const merged = [...allNames];
@@ -98,7 +110,7 @@ export function TagEditor({ tags, dim = [], unscoped = false, onAdd, onRemove, o
     <>
       <AnimatePresence mode="popLayout" initial={false}>
         {tags.map((t) => (
-          <Chip key={t}>
+          <Chip key={t} drag={reorderable ? chipDrag(group, t) : undefined}>
             <TagBadge name={t} onClick={onTag && (() => onTag(t))} onRemove={() => onRemove(t)}
               className={cn("h-6 text-xs", dim.some((d) => fold(d) === fold(t)) && "border-dashed opacity-60")} />
           </Chip>

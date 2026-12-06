@@ -34,8 +34,8 @@ export async function tasksRoute(req: Request, server: Server): Promise<Response
 }
 
 export async function notesRoute(server: Server): Promise<Response> {
-  const [{ prefs, lenses, lens }, notes] = await Promise.all([owner(server), new NoteService(server).list()]);
-  return Response.json(notesFeed(notes, lenses, lens, prefs));
+  const [{ prefs, lenses, lens }, notes, tags] = await Promise.all([owner(server), new NoteService(server).list(), pb.tags.list(server)]);
+  return Response.json(notesFeed(notes, lenses, lens, prefs, tags));
 }
 
 /** A new open task, after the last one: planned for today when added from Today, tagged as the lens on tags what is made. It

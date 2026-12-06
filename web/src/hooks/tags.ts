@@ -2,7 +2,7 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo } from "react";
 import { lensAllowedTags } from "@/core/lens";
-import { tagColor, tagDescription, tagGuesser, type TagDef, type TagFields } from "@/core/tags";
+import { noteColor, tagColor, tagDescription, tagGuesser, type TagDef, type TagFields } from "@/core/tags";
 import type { Color } from "@/core/notes";
 import { syncNow } from "@/lib/records";
 import * as tags from "@/services/tags";
@@ -25,6 +25,12 @@ export function useTagColor(): (name: string) => Color {
 export function useTagDescription(): (name: string) => string {
   const { data } = useTags();
   return useCallback((name) => tagDescription(data ?? [], name), [data]);
+}
+
+/** A note's tile colour derived from its tags and the active lens (undefined when neutral). */
+export function useNoteColor(): (tags: readonly string[]) => Color | undefined {
+  const { data } = useTags(), lens = useActiveLens();
+  return useCallback((tags) => noteColor(tags, data ?? [], lens), [data, lens]);
 }
 
 function useChange<V>(fn: (v: V) => Promise<unknown>) {
