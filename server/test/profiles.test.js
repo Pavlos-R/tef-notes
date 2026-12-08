@@ -55,3 +55,22 @@ describe("wrong PINs", () => {
     expect(lib.wait(f, T)).toBe(15 * 60_000);
   });
 });
+
+describe("takeEndpoint", () => {
+  const sub = (endpoint, profile) => ({ getString: (k) => ({ endpoint, profile })[k] });
+  test("deletes the endpoint's records under other profiles, and nothing else", () => {
+    const rows = [sub("e1", "owner"), sub("e1", "kid0001"), sub("e2", "owner")], gone = [];
+    const app = {
+      findRecordsByFilter: (collection, filter, sort, limit, offset, params) => {
+        expect([collection, filter, limit]).toEqual(["push_subscriptions", "endpoint = {:endpoint} && profile != {:profile}", 0]);
+        return rows.filter((r) => r.getString("endpoint") === params.endpoint && r.getString("profile") !== params.profile);
+      },
+      delete: (r) => gone.push(r),
+    };
+    lib.takeEndpoint(app, sub("e1", "kid0002"));
+    expect(gone).toEqual([rows[0], rows[1]]);
+    gone.length = 0;
+    lib.takeEndpoint(app, sub("e3", "kid0002"));
+    expect(gone).toEqual([]);
+  });
+});

@@ -19,6 +19,15 @@ onRecordCreateRequest((e) => {
   e.next();
 }, ...SCOPED);
 
+// A push endpoint belongs to one profile (lib/profiles.js takeEndpoint). An Execute hook, not the request hook above: it runs
+// after validation (a request naming no profile, or a bad body, is refused before anything is deleted) and just before the
+// insert, and PocketBase wraps neither in a transaction. What can still fail after it is the database itself; the unique
+// index on `endpoint` keeps a same-profile repeat from deleting anything (no other profile holds the endpoint then).
+onRecordCreateExecute((e) => {
+  require(`${__hooks}/lib/profiles.js`).takeEndpoint(e.app, e.record);
+  e.next();
+}, "push_subscriptions");
+
 onRecordUpdateRequest((e) => {
   e.record.set("profile", e.record.original().getString("profile"));
   e.next();

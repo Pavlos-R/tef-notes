@@ -7,7 +7,8 @@
 //
 // Photos (attachments, chat_files), link previews, clip replays, push_sent and screenshots stay shared: they are found
 // through a record that is already scoped, or by a key no other profile can guess. A note's path stays unique across the
-// server, as its photos are keyed by it; only the agent's own files (`agent/…`) repeat, once per profile.
+// server, as its photos are keyed by it; only the agent's own files (`agent/…`) repeat, once per profile. A push endpoint
+// is one browser's and stays unique across the server: it belongs to the profile that last subscribed it (profiles.pb.js).
 
 const SCOPED = ["notes", "tasks", "links", "lenses", "tags", "chats", "push_subscriptions"];
 const H = "@request.headers.x_tef_profile";
@@ -57,8 +58,6 @@ migrate((app) => {
   ]);
   index("tags", "idx_tags_name", ["CREATE UNIQUE INDEX idx_tags_name ON tags (profile, name COLLATE NOCASE)"]);
   index("lenses", "idx_lenses_name", ["CREATE UNIQUE INDEX idx_lenses_name ON lenses (profile, name COLLATE NOCASE)"]);
-  index("push_subscriptions", "idx_push_subscriptions_endpoint",
-    ["CREATE UNIQUE INDEX idx_push_subscriptions_endpoint ON push_subscriptions (profile, endpoint)"]);
   for (const name of ["tasks", "chats"]) index(name, `idx_${name}_profile`, [`CREATE INDEX idx_${name}_profile ON ${name} (profile)`]);
 }, (app) => {
   const index = (name, from, to) => {
@@ -68,10 +67,34 @@ migrate((app) => {
   };
   app.db().newQuery("DELETE FROM notes WHERE path LIKE 'agent/%' AND profile != 'owner'").execute();   // they would collide
   index("notes", ["idx_notes_path", "idx_notes_profile_agent"], ["CREATE UNIQUE INDEX idx_notes_path ON notes (path)"]);
+  // Names were unique per profile; they must be unique again before the old indexes can come back. Notes and tasks name
+  // their tags, never point at a tag record, so a tag defined twice keeps one definition (the owner's, else the oldest) and
+  // loses the others' colour and description. A lens is something a member built and prefs point at by id, so a duplicate
+  // is renamed ("Work (Anna)", then "Work (Anna) 2"), not dropped.
+  const fold = (name) => name.replace(/[A-Z]/g, (c) => c.toLowerCase());   // SQLite's NOCASE folds ASCII only
+  const ownerFirst = (a, b) => (b.getString("profile") === "owner") - (a.getString("profile") === "owner") || a.getString("created").localeCompare(b.getString("created"));
+  const tagNames = new Set();
+  for (const r of app.findAllRecords("tags").sort(ownerFirst)) {
+    const k = fold(r.getString("name"));
+    if (tagNames.has(k)) app.delete(r); else tagNames.add(k);
+  }
+  const lenses = app.findAllRecords("lenses").sort(ownerFirst), lensNames = new Set(lenses.map((r) => fold(r.getString("name")))), kept = new Set();
+  for (const r of lenses) {
+    const base = r.getString("name");
+    if (!kept.has(fold(base))) { kept.add(fold(base)); continue; }
+    const who = app.findRecordById("profiles", r.getString("profile")).getString("name").slice(0, 12);
+    let name, n = 1;
+    do {
+      const tail = ` (${who})${n > 1 ? ` ${n}` : ""}`;
+      name = base.slice(0, 40 - tail.length) + tail;
+      n++;
+    } while (lensNames.has(fold(name)));
+    lensNames.add(fold(name));
+    r.set("name", name);
+    app.save(r);
+  }
   index("tags", ["idx_tags_name"], ["CREATE UNIQUE INDEX idx_tags_name ON tags (name COLLATE NOCASE)"]);
   index("lenses", ["idx_lenses_name"], ["CREATE UNIQUE INDEX idx_lenses_name ON lenses (name COLLATE NOCASE)"]);
-  index("push_subscriptions", ["idx_push_subscriptions_endpoint"],
-    ["CREATE UNIQUE INDEX idx_push_subscriptions_endpoint ON push_subscriptions (endpoint)"]);
   for (const name of ["tasks", "chats"]) index(name, [`idx_${name}_profile`], []);
   // Every profile's records stay, the owner's again: a rollback that loses a member's notes would be worse
   for (const name of SCOPED) {

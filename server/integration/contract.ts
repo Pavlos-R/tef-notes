@@ -248,7 +248,8 @@ test("profiles: each sees and changes its own records only; a request without on
   expect((await raw("tefnotes/profiles", "POST", { name: "Kid", pin: "12" })).status).toBe(400);
   const kid = await them.create("Kid", "4321");
   expect(kid).toMatchObject({ name: "Kid", locked: true });
-  expect(JSON.stringify(await pb.call(s, record("profiles", kid.id)))).not.toContain("4321");   // the PIN's field is hidden
+  expect(await pb.call(s, record("profiles", kid.id))).not.toHaveProperty("pin");   // the PIN's field is hidden
+  for (const p of (await pb.call(s, "collections/profiles/records")).items) expect(p).not.toHaveProperty("pin");
   const k = { url, profile: kid.id };
 
   // Records: a create is the request's profile's whatever the body says; the others can't see, change or delete it
@@ -300,4 +301,23 @@ test("profiles: each sees and changes its own records only; a request without on
   await them.change(kid.id, { pin: "1111" });
   for (let i = 0; i < 5; i++) expect((await raw(`tefnotes/profiles/${kid.id}/unlock`, "POST", { pin: "0000" })).status).toBe(403);
   expect((await raw(`tefnotes/profiles/${kid.id}/unlock`, "POST", { pin: "1111" })).status).toBe(429);
+});
+
+test("profiles: a push endpoint belongs to the profile that last subscribed it", async () => {
+  const sister = await profiles(pb.transport(s)).create("Sister");
+  const k = { url, profile: sister.id };
+  const endpoint = `https://push.example.com/${id()}`, keys = { p256dh: "p", auth: "a" };
+  const subscribe = (who: { url: string; profile?: string }) => pb.call(who, "collections/push_subscriptions/records", pb.json("POST", { endpoint, keys }));
+  const has = async (who: { url: string; profile?: string }) =>
+    (await pb.call(who, `collections/push_subscriptions/records?filter=${encodeURIComponent(`endpoint = ${lit(endpoint)}`)}`)).items.length;
+  await subscribe(s);
+  expect([await has(s), await has(k)]).toEqual([1, 0]);
+  await subscribe(k);                                       // the other profile hands it over: the owner's copy goes
+  expect([await has(s), await has(k)]).toEqual([0, 1]);
+  await expect(subscribe({ url, profile: "nosuchprofile" })).rejects.toBeDefined();   // refused before anything is taken
+  expect([await has(s), await has(k)]).toEqual([0, 1]);
+  await subscribe(s);                                       // and back
+  expect([await has(s), await has(k)]).toEqual([1, 0]);
+  await expect(subscribe(s)).rejects.toBeDefined();         // the same profile twice is still one record: the agent patches
+  expect(await has(s)).toBe(1);
 });

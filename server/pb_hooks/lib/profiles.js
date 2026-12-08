@@ -14,6 +14,15 @@ function of(e) {
   return typeof h === "string" && h.trim() ? h.trim() : OWNER;
 }
 
+/** A push endpoint is one browser's, and one browser has one subscription: it belongs to the one profile that last handed it
+ *  over, or each profile it was used with would be pushed every one's reminders, task titles included. Run just before `rec`,
+ *  a new push_subscriptions record, is inserted: every record of its endpoint under another profile is deleted (hooks only). */
+function takeEndpoint(app, rec) {
+  const others = app.findRecordsByFilter("push_subscriptions", "endpoint = {:endpoint} && profile != {:profile}", "", 0, 0,
+    { endpoint: rec.getString("endpoint"), profile: rec.getString("profile") });
+  for (const o of others) app.delete(o);
+}
+
 /** Every profile's id, the owner's first (hooks only): what a job that runs for each of them loops over. */
 const all = (app) => app.findAllRecords("profiles").map((r) => r.id).sort((a, b) => (a === OWNER ? -1 : b === OWNER ? 1 : a.localeCompare(b)));
 
@@ -72,4 +81,4 @@ function refusal(verdict) {
   return null;
 }
 
-module.exports = { OWNER, SCOPED, of, all, nameOf, pinOf, colorOf, pictureOf, PICTURE_MAX, wait, failed, TRIES, seal, tryPin, refusal };
+module.exports = { OWNER, SCOPED, of, takeEndpoint, all, nameOf, pinOf, colorOf, pictureOf, PICTURE_MAX, wait, failed, TRIES, seal, tryPin, refusal };
