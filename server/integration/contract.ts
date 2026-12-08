@@ -321,3 +321,139 @@ test("profiles: a push endpoint belongs to the profile that last subscribed it",
   await expect(subscribe(s)).rejects.toBeDefined();         // the same profile twice is still one record: the agent patches
   expect(await has(s)).toBe(1);
 });
+
+// The owner's profile manages the others: a request acting as `who` (no header: the owner).
+const manage = (who: string | undefined, path: string, body: unknown) => {
+  const init = pb.json("POST", body);
+  return fetch(`${url}/api/${path}`, who ? { ...init, headers: { ...(init.headers as Record<string, string>), "X-Tef-Profile": who } } : init);
+};
+
+test("profiles: names are one profile's, whatever the case, on create and on rename", async () => {
+  const them = profiles(pb.transport(s));
+  const first = await them.create("Twin");
+  const dup = await raw("tefnotes/profiles", "POST", { name: " tWIN " });
+  expect([dup.status, await dup.json()]).toEqual([400, { error: "There is already a profile called tWIN." }]);
+  const other = await them.create("Twin Two");
+  const rename = await raw(`tefnotes/profiles/${other.id}`, "POST", { name: "twin" });
+  expect([rename.status, await rename.json()]).toEqual([400, { error: "There is already a profile called twin." }]);
+  expect((await them.list()).find((p) => p.id === other.id)?.name).toBe("Twin Two");
+  expect(await them.change(first.id, { name: "TWIN" })).toMatchObject({ name: "TWIN" });   // itself, by case
+  expect(await them.change(first.id, { name: "Twin" })).toMatchObject({ name: "Twin" });
+});
+
+test("profiles: the owner's profile resets another's forgotten PIN, and only the owner's", async () => {
+  const them = profiles(pb.transport(s));
+  const kid = await them.create("Forgetful", "4321");
+  const asKid = { url, profile: kid.id }, kidThem = profiles(pb.transport(asKid));
+  // Not the owner, the owner as the target, nobody
+  const notOwner = await manage(kid.id, `tefnotes/profiles/${kid.id}/reset`, { pin: "" });
+  expect([notOwner.status, await notOwner.json()]).toEqual([403, { error: "Only the owner's profile can manage other profiles." }]);
+  expect((await manage("owner", "tefnotes/profiles/owner/reset", { pin: "" })).status).toBe(400);
+  expect((await manage(undefined, "tefnotes/profiles/owner/reset", { pin: "" })).status).toBe(400);
+  expect((await manage(undefined, "tefnotes/profiles/nosuchprofile/reset", { pin: "" })).status).toBe(404);
+  expect((await manage(kid.id, "tefnotes/profiles/nosuchprofile/reset", { pin: "" })).status).toBe(403);   // who asks comes first
+  expect((await them.list()).find((p) => p.id === kid.id)?.locked).toBe(true);
+  // The wrong PINs counted, then reset without knowing the PIN: it unlocks without one, the count is gone
+  for (let i = 0; i < 5; i++) expect((await manage(undefined, `tefnotes/profiles/${kid.id}/unlock`, { pin: "0000" })).status).toBe(403);
+  expect((await manage(undefined, `tefnotes/profiles/${kid.id}/unlock`, { pin: "4321" })).status).toBe(429);
+  expect(await them.reset(kid.id)).toMatchObject({ id: kid.id, name: "Forgetful", locked: false });
+  await kidThem.unlock(kid.id, "");
+  expect((await them.list()).find((p) => p.id === kid.id)?.locked).toBe(false);
+  await them.change(kid.id, { pin: "1111" });                 // a new PIN starts from a clean count
+  await them.unlock(kid.id, "1111");
+  expect((await manage(undefined, `tefnotes/profiles/${kid.id}/reset`, { pin: "" })).status).toBe(200);   // the owner has no PIN: none asked
+  await them.remove(kid.id);
+  expect((await them.list()).map((p) => p.id)).not.toContain(kid.id);
+});
+
+test("profiles: with the owner's profile locked, managing another needs the owner's PIN", async () => {
+  const them = profiles(pb.transport(s));
+  const kid = await them.create("Managed", "4321");
+  await them.change("owner", { pin: "9876" });
+  try {
+    for (const op of ["reset", "delete"]) {
+      for (const pin of [undefined, "0000"]) {
+        const res = await manage(undefined, `tefnotes/profiles/${kid.id}/${op}`, pin === undefined ? {} : { pin });
+        expect([op, res.status, await res.json()]).toEqual([op, 403, { error: "That PIN is not this profile's." }]);
+      }
+    }
+    expect((await them.list()).find((p) => p.id === kid.id)).toMatchObject({ locked: true });
+    expect(await them.reset(kid.id, "9876")).toMatchObject({ locked: false });   // the owner's PIN, not the kid's; a right one clears the count
+    for (let i = 0; i < 5; i++) await manage(undefined, `tefnotes/profiles/${kid.id}/delete`, { pin: "0000" });
+    const wait = await manage(undefined, `tefnotes/profiles/${kid.id}/delete`, { pin: "9876" });
+    const { error } = await wait.json();
+    expect([wait.status, error]).toEqual([429, expect.stringMatching(/^Too many wrong PINs\. Try again in \d+ seconds?\.$/)]);
+    expect((await them.list()).map((p) => p.id)).toContain(kid.id);   // nothing was deleted
+  } finally {
+    // The owner's PIN comes off once its 30 second wait is over (lib/profiles.js WAIT), so the other tests find the owner open
+    for (let waited = 0; waited < 40; waited++) {
+      const res = await manage(undefined, "tefnotes/profiles/owner", { pin: "", current: "9876" });
+      if (res.status === 200) break;
+      await Bun.sleep(1_000);
+    }
+  }
+  expect((await them.list()).find((p) => p.id === "owner")?.locked).toBe(false);
+}, 60_000);
+
+test("profiles: deleting one erases everything it holds and nothing of the others'", async () => {
+  const them = profiles(pb.transport(s));
+  const doomed = await them.create("Doomed"), kept = await them.create("Bystander");
+  const d = { url, profile: doomed.id }, b = { url, profile: kept.id };
+  const png = new Blob([Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5V8AAAAASUVORK5CYII=", "base64")], { type: "image/png" });
+  const photoOwner = (n: { path: string }) => n.path.slice(6, -3);
+
+  // Each of the three holds the same kinds of records
+  const fill = async (who: { url: string; profile?: string }, label: string) => {
+    const n = await pb.create(who, recordId(), `notes/${id()}.md`, `# ${label}\n`);
+    const photo = await pb.attachments.upload(who, photoOwner(n), "pixel.png", png);
+    const t = await pb.tasks.create(who, newTask(id(), { title: label }));
+    await pb.links.add(who, newLink(id(), { type: "task", id: t.id }, { type: "note", id: n.rec }, "about"));
+    await pb.call(who, "collections/lenses/records", pb.json("POST", { name: label, tags: [label] }));
+    await pb.call(who, "collections/tags/records", pb.json("POST", { name: label.toLowerCase() }));
+    const chat = await pb.call(who, "collections/chats/records", pb.json("POST", { title: label, messages: [] }));
+    const file = new FormData();
+    file.set("chat", chat.id);
+    file.set("name", "chat.png");
+    file.set("file", png, "chat.png");
+    expect((await fetch(`${url}/api/collections/chat_files/records`, { method: "POST", body: file })).status).toBe(200);
+    if (who.profile) await pb.create(who, recordId(), "agent/memory.md", `# ${label}'s memory\n`);   // the owner's was made above
+    await pb.call(who, "collections/push_subscriptions/records", pb.json("POST", { endpoint: `https://push.example.com/${id()}`, keys: { p256dh: "p", auth: "a" } }));
+    await patchPrefs(prefsRemote(pb.transport(who), who.profile ?? "owner"), { theme: "dawn" });
+    return { note: n, photo, chat: chat.id };
+  };
+  const counts = async (who: { url: string; profile?: string }) => {
+    const out: Record<string, number> = {};
+    for (const c of ["notes", "tasks", "links", "lenses", "tags", "chats", "push_subscriptions", "prefs"]) {
+      out[c] = (await pb.call(who, `collections/${c}/records?perPage=200&skipTotal=1`)).items.length;
+    }
+    return out;
+  };
+  const gone = await fill(d, "Doomed"), mine = await fill(s, "Mine"), theirs = await fill(b, "Theirs");
+  const before = { owner: await counts(s), kept: await counts(b) };
+  expect(await counts(d)).toEqual({ notes: 2, tasks: 1, links: 1, lenses: 1, tags: 1, chats: 1, push_subscriptions: 1, prefs: 1 });
+
+  // Not the profile itself, and the profile's own PIN is no way in
+  const own = await manage(doomed.id, `tefnotes/profiles/${doomed.id}/delete`, { pin: "" });
+  expect([own.status, (await own.json()).error]).toEqual([403, "Only the owner's profile can manage other profiles."]);
+  expect((await manage("owner", "tefnotes/profiles/owner/delete", { pin: "" })).status).toBe(400);
+  expect((await manage(undefined, "tefnotes/profiles/nosuchprofile/delete", { pin: "" })).status).toBe(404);
+  expect(await counts(d)).toMatchObject({ notes: 2 });
+
+  await them.remove(doomed.id);
+  expect((await them.list()).map((p) => p.id)).not.toContain(doomed.id);
+  expect((await raw(record("profiles", doomed.id), "GET")).status).toBe(404);
+  expect(await counts(d)).toEqual({ notes: 0, tasks: 0, links: 0, lenses: 0, tags: 0, chats: 0, push_subscriptions: 0, prefs: 0 });
+  expect(await pb.attachments.list(s, photoOwner(gone.note))).toEqual([]);
+  expect((await fetch(photoUrl(s, gone.photo))).status).toBe(404);
+  expect((await raw(`collections/chat_files/records?filter=${encodeURIComponent(`chat = '${gone.chat}'`)}`, "GET").then((r) => r.json())).items).toEqual([]);
+  expect((await manage(undefined, `tefnotes/profiles/${doomed.id}/delete`, { pin: "" })).status).toBe(404);   // gone: a second one finds none
+
+  // The others' stay whole
+  expect({ owner: await counts(s), kept: await counts(b) }).toEqual(before);
+  expect(await pb.attachments.list(s, photoOwner(mine.note))).toHaveLength(1);
+  expect(await pb.attachments.list(b, photoOwner(theirs.note))).toHaveLength(1);
+  expect((await fetch(photoUrl(s, mine.photo))).status).toBe(200);
+  expect((await fetch(photoUrl(b, theirs.photo))).status).toBe(200);
+  expect((await raw(`collections/chat_files/records?filter=${encodeURIComponent(`chat = '${theirs.chat}'`)}`, "GET").then((r) => r.json())).items).toHaveLength(1);
+  expect((await pb.read(b, "agent/memory.md"))?.text).toBe("# Theirs's memory\n");
+});

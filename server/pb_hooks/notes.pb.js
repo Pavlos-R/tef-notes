@@ -18,10 +18,9 @@ onRecordUpdateRequest((e) => {
   e.next();
 }, "notes");
 
-// A note's photos go with it: they live under its id, and nothing else points at them.
+// A note's photos go with it: they live under its path's id (lib/photos.js), and nothing else points at them.
 onRecordAfterDeleteSuccess((e) => {
-  const id = e.record.getString("path").replace(/^.*\//, "").replace(/\.md$/, "");
-  for (const a of e.app.findRecordsByFilter("attachments", "note = {:id}", "", 0, 0, { id })) e.app.delete(a);
+  for (const a of require(`${__hooks}/lib/photos.js`).photosOf(e.app, e.record.getString("path"))) e.app.delete(a);
   e.next();
 }, "notes");
 

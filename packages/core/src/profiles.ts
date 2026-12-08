@@ -21,8 +21,10 @@ export const isProfileId = (s: string) => /^[a-z0-9]{5,15}$/.test(s);
 export const isPin = (s: string) => /^\d{4}$/.test(s);
 
 /** The profiles over `t` (server/pb_hooks/profiles.pb.js): every one, oldest first; a new one; one renamed, its PIN, colour
- *  or picture set or taken off ("" for none: a locked one's change names its PIN as `current`); a PIN tried. A wrong PIN is a 403, too
- *  many a 429. */
+ *  or picture set or taken off ("" for none: a locked one's change names its PIN as `current`); a PIN tried. The owner's
+ *  profile manages the others: `reset` takes another's PIN off (a forgotten one), `remove` deletes another and everything it
+ *  holds; both only from a transport acting as the owner, and with the owner's PIN as `pin` while the owner has one. A wrong
+ *  PIN is a 403, too many a 429 (its error says how long to wait). */
 export const profiles = (t: RecordTransport) => ({
   list: async (): Promise<Profile[]> =>
     (await t.request("collections/profiles/records?sort=created,id&perPage=200&skipTotal=1")).items.map(profileOf),
@@ -30,4 +32,7 @@ export const profiles = (t: RecordTransport) => ({
   change: async (id: string, change: { name?: string; pin?: string; color?: string; picture?: string; current?: string }): Promise<Profile> =>
     profileOf(await t.request(`tefnotes/profiles/${encodeURIComponent(id)}`, { method: "POST", body: change })),
   unlock: async (id: string, pin: string): Promise<void> => { await t.request(`tefnotes/profiles/${encodeURIComponent(id)}/unlock`, { method: "POST", body: { pin } }); },
+  reset: async (id: string, pin = ""): Promise<Profile> =>
+    profileOf(await t.request(`tefnotes/profiles/${encodeURIComponent(id)}/reset`, { method: "POST", body: { pin } })),
+  remove: async (id: string, pin = ""): Promise<void> => { await t.request(`tefnotes/profiles/${encodeURIComponent(id)}/delete`, { method: "POST", body: { pin } }); },
 });
