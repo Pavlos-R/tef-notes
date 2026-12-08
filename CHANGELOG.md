@@ -15,8 +15,14 @@ version is one semver number for the whole repository, set by the git tag (see [
   the PIN pad are animated, and none of it moves with reduced motion. Anything that names no profile (the CLI, the
   extension, the Android app, an older web app) acts as the first profile, as before. A device's task reminders follow
   the profile it is on.
-- A profile can be locked with a four-digit PIN, asked for whenever it opens in a tab. It locks the app, not the data:
-  see SECURITY.md.
+- A profile can be locked with a four-digit PIN, entered twice and asked for whenever it opens in a tab. It locks the
+  app, not the data: see SECURITY.md. After five wrong ones the pad says how long to wait, and offline it says the server
+  is needed instead of shaking as if the PIN were wrong. Locking locks every tab of the profile.
+- The owner's profile manages the others in Settings → Profiles: it takes a forgotten PIN off, and deletes a profile
+  with everything it holds (its name typed to confirm, the owner's PIN while it has one). Every browser then drops what it
+  kept of that profile, and a page still on it goes back to the choice of profiles.
+- Logging out of a profile stops its reminders on that device until a profile is opened there again.
+- Server updates and Fish Audio's spending show on the owner's profile only, and two profiles can't share a name.
 
 ## 0.16.0 - 2026-12-04
 

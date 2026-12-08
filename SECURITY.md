@@ -71,10 +71,14 @@ Profiles (`server/pb_migrations/1796100000_profiles.js`) keep a household's memb
 a boundary between them. A request names its profile with the `X-Tef-Profile` header and the API rules trust it, so
 anyone on the network can read or write any profile by naming it. A profile's four-digit PIN locks it in the web app
 only: the server checks it (salted SHA-256 in a hidden field, five wrong ones then a wait that doubles up to 15 minutes)
-before the app opens the profile or changes its name, PIN, picture or colour, but nothing else asks for it. What a browser kept of a
-profile for offline use (IndexedDB, localStorage) stays readable to anyone at that browser. Photos, files attached to
-chats and link previews are shared by every profile, found by an id that is hard to guess. A browser's push subscription
-belongs to the last profile opened on it, so a shared device shows that profile's reminders and no one else's.
+before the app opens the profile or changes its name, PIN, picture or colour, but nothing else asks for it. The owner's
+profile can take another profile's PIN off or delete it with everything it holds, never asked for that profile's PIN; the
+only check is the owner's own PIN, when it has one, and a request that names no profile acts as the owner (the CLI, the
+clipper and the Android companion do). With no PIN on the owner's profile, anyone at the app can delete any other
+profile, and nothing backs a deleted one up. What a browser kept of a profile for offline use (IndexedDB, localStorage)
+stays readable to anyone at that browser until the profile is deleted. Photos, files attached to chats and link previews
+are shared by every profile, found by an id that is hard to guess. A browser's push subscription belongs to the last
+profile opened on it, so a shared device shows that profile's reminders and no one else's, and none once it logs out.
 
 ## Reporting a vulnerability
 

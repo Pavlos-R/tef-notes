@@ -179,28 +179,50 @@ names its profile with the `X-Tef-Profile` header (`packages/core/src/profiles.t
 profile every record had before, so a client that sends none goes on as it was. The API rules scope by the header; a
 create takes its profile from the request and an update never moves a record (`server/pb_hooks/profiles.pb.js`). The
 hooks bypass the rules, so each scopes by hand (`lib/profiles.js` `of`; the crons loop `all`). A note's path stays unique
-across the server, since its photos are keyed by it; only `agent/…` repeats, once per profile.
+across the server, since its photos are keyed by it (`lib/photos.js`); only `agent/…` repeats, once per profile. A name
+is one profile's, whatever its case. The CLI, the clipper and the Android companion send no header: they act as the owner's
+profile.
 
+- The owner's profile manages the others (`lib/profiles.js` `managed`): `POST /api/tefnotes/profiles/{id}/reset` takes a
+  forgotten PIN off, and `…/delete` erases a profile in one transaction: its records in every scoped collection, its notes'
+  photos, its preferences, then the profile (`erase`; chat files and screenshots go by cascade; link previews, clip saves
+  and `push_sent` stay). Both refuse a request that doesn't act as the owner, and while the owner has a PIN they need it;
+  the managed profile's own PIN is never asked, so a forgotten one can't block either. The owner can't be deleted.
 - Agent: every route reads the header (`?profile=` on Talk's socket) and works on a `Server` with that `profile`, only for
   a profile that exists (`server/agent/src/profile-scope.ts`: an id it doesn't know reads the profiles again, then is
   answered 404, so a made-up one leaves nothing behind); the semantic index is one per profile (`semantic-<id>.sqlite`,
   the owner's `semantic.sqlite`), and reminders and indexing run for each, one profile's failure leaving the others'.
+  The 10-minute indexing pass's listing is how a deleted profile is let go: the scope stops serving it (`sync`), its index
+  and file go (`semantic.ts` `forgetIndexesExcept`) and its reminder state with them (`reminders.ts` `trackProfiles`).
 - Push: an endpoint is one browser's, so it belongs to one profile, the last that handed it over: a create under one
   drops every other profile's record of it (`lib/profiles.js` `takeEndpoint`), and the browser remembers whose it is
   (`packages/core/src/push.ts` `PUSH_OWNER`). A device's reminders follow the profile it is on: a page opened on another
   hands it over again (`web/src/hooks/push.ts` `useKeepReminders`), and the service worker renews it under the same one.
+  Logging out lets the server forget the device and the browser forget whose it was (`releaseReminders`), keeping the
+  subscription for the next profile opened there; the worker hands a renewed one to no one meanwhile, so a device nobody
+  is on gets no one's reminders. Locking keeps them.
 - Web: `web/src/lib/profile.ts` holds the profile the page is on (localStorage), sends it on every request, and keeps
   each profile's local copy (and the lock and channel its tabs share), query cache, preferences and dock under its own
   names (`own`). Switching reloads the page, and every other tab with it (`lib/profile-leave.ts`). `components/profile-gate.tsx` mounts the app only once a profile is chosen and, when it
   is locked, its PIN was given in this tab (sessionStorage); a page that has shown the app counts as chosen until it
-  reloads, so adding a profile never sends it to the picker. The profile has one face at each width: the phone's page
-  header, the narrow app bar from `md`, the rail's foot from `lg` (`components/profile-menu.tsx`: switch, lock, log out to
-  the picker, manage; the only place to switch or lock). Settings → Profiles changes this profile's face, name and PIN and
-  adds one. A profile's face is its picture (a 256 px
-  JPEG data URL in the record, cut and shrunk in the browser by `lib/picture.ts` `face`) or its initials in a note colour.
-  Switching or locking drops a curtain with the face it goes to (`profile-gate.tsx` `Curtain`) before the page reloads.
+  reloads, so adding a profile never sends it to the picker. Nothing of a locked profile is read before its PIN: the
+  preferences and the look mount with the app (`root.tsx` `Look`), the gate paints the stored look itself, and a fresh list
+  that turns the gate away from the app after it mounted reloads the page. The list is read when the page starts and on
+  every change the realtime feed reports (`services/profiles.ts` `refreshProfiles`), reaches the other tabs, and logs a page
+  out of a profile deleted elsewhere; each fresh list sweeps this browser's data of profiles it no longer holds
+  (`lib/profile-sweep.ts`: names matched by `own`'s shape, never the owner's or the page's own, only from a list that has
+  the owner). The profile has one face at each width: the phone's page header, the narrow app bar from `md`, the rail's
+  foot from `lg` (`components/profile-menu.tsx`: switch, lock, log out to the picker, manage; the only place to switch or
+  lock), shown once there is another profile or a PIN. Locking reloads every tab of the profile to the pad. Settings →
+  Profiles changes this profile's face, name and PIN (entered twice), adds one, and on the owner's page takes another's
+  PIN off or deletes it (its name typed, the owner's PIN while it has one). A profile's face is its picture (a 256 px
+  JPEG data URL in the record, cut and shrunk in the browser by `lib/picture.ts` `face`) or its initials in a note colour,
+  one it picked or one its id picks (`color: ""`, "Automatic"). Switching, locking or logging out drops a curtain with
+  the face it goes to (`profile-gate.tsx` `Curtain`) before the page reloads. The server update and Fish Audio's spending
+  show on the owner's profile only.
 - The PIN is an app lock (SECURITY.md): `POST /api/tefnotes/profiles/{id}/unlock` checks it, and so does a change to
-  a locked profile (`current`); nothing else asks for it.
+  a locked profile (`current`), and the owner's for reset and delete; nothing else asks for it. Five wrong ones in a row
+  make the next wait, 30 s doubling to 15 min (in memory), and the refusal says how long.
 
 ## The write contract
 
