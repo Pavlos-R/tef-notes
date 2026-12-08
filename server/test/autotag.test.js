@@ -52,11 +52,11 @@ describe("notes JEV keeps refusing", () => {
   // NOTES_SQL against SQLite itself, as PocketBase runs it ({:name} bound by name)
   const pick = (rows) => {
     const db = new Database(":memory:");
-    db.run("CREATE TABLE notes (id TEXT, path TEXT, rev NUMERIC, tagged TEXT, tagFailed JSON, updated TEXT)");
-    const add = db.prepare("INSERT INTO notes VALUES ($id, $path, $rev, $tagged, $tagFailed, $updated)");
-    for (const r of rows) add.run({ $path: `notes/${r.id}.md`, $tagged: "", $tagFailed: null, ...Object.fromEntries(Object.entries(r).map(([k, v]) => [`$${k}`, v])) });
+    db.run("CREATE TABLE notes (id TEXT, path TEXT, rev NUMERIC, tagged TEXT, tagFailed JSON, updated TEXT, profile TEXT)");
+    const add = db.prepare("INSERT INTO notes VALUES ($id, $path, $rev, $tagged, $tagFailed, $updated, $profile)");
+    for (const r of rows) add.run({ $path: `notes/${r.id}.md`, $tagged: "", $tagFailed: null, $profile: "owner", ...Object.fromEntries(Object.entries(r).map(([k, v]) => [`$${k}`, v])) });
     const sql = lib.NOTES_SQL.replace(/\{:(\w+)\}/g, "$$$1");
-    return db.query(sql).all({ $hash: H, $now: NOW, $cap: lib.FAIL_CAP, $n: lib.BATCH }).map((r) => r.id);
+    return db.query(sql).all({ $owner: "owner", $hash: H, $now: NOW, $cap: lib.FAIL_CAP, $n: lib.BATCH }).map((r) => r.id);
   };
   const failedAt = (rev, n, next, hash = H) => JSON.stringify({ rev, hash, n, next });
 
@@ -72,6 +72,9 @@ describe("notes JEV keeps refusing", () => {
       { id: "redefined", rev: 1, updated: "2026-11-17", tagFailed: failedAt(1, lib.FAIL_CAP, NOW + 99, "h0") },
       { id: "junk", rev: 1, updated: "2026-11-16", tagFailed: "not json" },
     ])).toEqual(["new", "edited", "redefined", "junk", "old", "poison"]);
+  });
+  test("another profile's notes are not this profile's run's", () => {
+    expect(pick([{ id: "mine", rev: 1, updated: "2026-11-21" }, { id: "theirs", rev: 1, updated: "2026-11-21", profile: "kid0001" }])).toEqual(["mine"]);
   });
   test("past the cap, a note waits for an edit or new definitions however long ago it failed", () => {
     expect(pick([{ id: "capped", rev: 1, updated: "2026-11-21", tagFailed: failedAt(1, lib.FAIL_CAP, 0) }])).toEqual([]);

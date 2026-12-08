@@ -17,6 +17,8 @@
 // The writes the agent makes reach the screen through `useLive` (realtime), as any other client's do.
 import { Chat } from "@ai-sdk/react";
 import { useQueryClient } from "@tanstack/react-query";
+import { PROFILE_HEADER } from "@/core/profiles";
+import { PROFILE } from "@/lib/profile";
 import { DefaultChatTransport, type FileUIPart, type UIMessage } from "ai";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -94,6 +96,7 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
       id, messages,
       transport: new DefaultChatTransport<UIMessage>({
         api: "/agent/chat",
+        headers: { [PROFILE_HEADER]: PROFILE },                // the chat and what it reads are this page's profile's
         prepareSendMessagesRequest: ({ id, messages }) => {
           const { view, open, task } = navNow.current, words = held?.();
           const context = pageContext({ view, open, task }, {

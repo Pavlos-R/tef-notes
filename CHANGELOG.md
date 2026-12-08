@@ -5,6 +5,18 @@ version is one semver number for the whole repository, set by the git tag (see [
 
 ## Unreleased
 
+### Added
+
+- Profiles: several people in one household can share one server, each with their own notes, tasks, tags, lenses,
+  chats, assistant memory and settings. A browser with several profiles to choose from asks who is using it first, each
+  profile a large round face; the face in the top-right corner switches profile, locks this one, logs out of it back to that
+  choice (with or without a PIN) or opens Settings → Profiles,
+  where a profile is added or renamed and gets a picture or one of the notes' colours. Choosing, switching, locking and
+  the PIN pad are animated, and none of it moves with reduced motion. Anything that names no profile (the CLI, the
+  extension, the Android app, an older web app) acts as the first profile, as before.
+- A profile can be locked with a four-digit PIN, asked for whenever it opens in a tab. It locks the app, not the data:
+  see SECURITY.md.
+
 ## 0.16.0 - 2026-12-04
 
 ### Added

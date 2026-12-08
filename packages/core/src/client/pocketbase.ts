@@ -17,6 +17,7 @@ import { Conflict, Gone, Refused, Unavailable, conflictOf, likeLit, type Entry, 
 import { attachments as attachmentProtocol, chats as chatProtocol, createdUnder, lenses as lensProtocol, links as linkProtocol, noteCollection, revCollection, tags as tagProtocol, type RecordTransport } from "../record-protocol";
 import type { TagFields, TagMark } from "../tags";
 import { taskOf, type Task } from "../todo";
+import { PROFILE_HEADER } from "../profiles";
 import { agentUrl, type Server } from "../server-urls";
 import { getJson, HttpError } from "./http";
 import { recordId } from "./ids";
@@ -32,10 +33,14 @@ export const json = (method: string, body: unknown): RequestInit => ({
  *  already — someone else made one by that name first, or this one landed before. Anything else stays an HttpError. */
 function meaning(e: HttpError, what: string): Error { return conflictOf(e.status, e.body, what) ?? e; }
 
-/** One request, its failures as meaning() reads them. `timeoutMs`: getJson's by default. */
+/** `init` naming `s`'s profile, when it has one (profiles.ts). */
+const scoped = (s: Server, init: RequestInit): RequestInit =>
+  s.profile ? { ...init, headers: { ...(init.headers as Record<string, string> | undefined), [PROFILE_HEADER]: s.profile } } : init;
+
+/** One request as `s`'s profile, its failures as meaning() reads them. `timeoutMs`: getJson's by default. */
 export async function call(s: Server, path: string, init: RequestInit = {}, timeoutMs?: number): Promise<any> {
   try {
-    return await getJson(api(s, path), init, 2, timeoutMs);
+    return await getJson(api(s, path), scoped(s, init), 2, timeoutMs);
   } catch (e) {
     throw e instanceof HttpError ? meaning(e, path) : e;
   }
@@ -168,7 +173,7 @@ export async function drawingPicture(s: Server, scene: string): Promise<Blob> {
 
 /** Notes by their words and meaning (`find.ts` `SEARCH_PATH`): the agent's own search, best first. */
 export const searchByMeaning = async (s: Server, q: string, limit = 10): Promise<SearchHit[]> =>
-  searchHitsOf(await getJson(agentUrl(s, `${SEARCH_PATH}?q=${encodeURIComponent(q)}&limit=${limit}`), {}, 2));
+  searchHitsOf(await getJson(agentUrl(s, `${SEARCH_PATH}?q=${encodeURIComponent(q)}&limit=${limit}`), scoped(s, {}), 2));
 /** How many pages a note's PDF has, counted by the agent; null when the note has no such PDF. */
 export const pdfPages = async (s: Server, note: string, name: string): Promise<number | null> => {
   try {

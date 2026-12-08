@@ -3,7 +3,9 @@
 // the private network is the gate (server/pb_migrations/1792400000_open.js).
 import axios, { AxiosError } from "axios";
 import { conflictOf, Gone, serverError, Unavailable } from "@/core/record-contracts";
+import { PROFILE_HEADER } from "@/core/profiles";
 import { getNet, note } from "@/lib/net";
+import { PROFILE } from "@/lib/profile";
 
 export const api = axios.create({ baseURL: "/api", timeout: 45_000 });
 
@@ -25,6 +27,7 @@ export class Offline extends Unavailable {
 }
 
 api.interceptors.request.use((c) => {
+  c.headers.set(PROFILE_HEADER, PROFILE);                      // every request is this page's profile's (lib/profile.ts)
   if (!c.synced && c.method && c.method.toLowerCase() !== "get" && !getNet().browser) return Promise.reject(new Offline());
   return c;
 });

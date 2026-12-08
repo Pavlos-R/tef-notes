@@ -296,5 +296,5 @@ export function movedTab(tabs: readonly Tab[], tab: Tab, over: Tab, after: boole
   return [...rest.slice(0, to), tab, ...rest.slice(to)];
 }
 
-/** The record's key: there is one, the owner's. */
+/** The owner's record's key; every other profile's is its id (profiles.ts). */
 export const PREFS_KEY = "owner";

@@ -10,6 +10,7 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { parseNote } from "@/core/notes";
+import { OWNER_PROFILE } from "@/core/profiles";
 import type { Meta } from "./application/notes";
 
 /** MIT, 8M active parameters, 100+ languages, mean-pooled 384-dim vectors (its 1_Pooling config). */
@@ -148,17 +149,24 @@ export class Semantic {
   }
 }
 
-let shared: Semantic | undefined;
+let shared: Semantic | undefined, embed: Embed | undefined;
+const indexes = new Map<string, Semantic>();
 
-/** The agent's one index, over the model, cached in TEF_NOTES_DATA (default ./data). */
-export function semantic(): Semantic {
-  if (!shared) {
+/** A profile's index (the owner's by default; `profile` a checked id, core/profiles.ts isProfileId), over the one model,
+ *  cached in TEF_NOTES_DATA (default ./data): the owner's in semantic.sqlite, as before profiles, another's in
+ *  semantic-<id>.sqlite. */
+export function semantic(profile = OWNER_PROFILE): Semantic {
+  if (shared) return shared;
+  let s = indexes.get(profile);
+  if (!s) {
     const dir = process.env.TEF_NOTES_DATA ?? "./data";
     mkdirSync(dir, { recursive: true });
-    shared = new Semantic(modelEmbed(dir), join(dir, "semantic.sqlite"));
+    embed ??= modelEmbed(dir);
+    s = new Semantic(embed, join(dir, profile === OWNER_PROFILE ? "semantic.sqlite" : `semantic-${profile}.sqlite`));
+    indexes.set(profile, s);
   }
-  return shared;
+  return s;
 }
 
-/** Tests: an index over a stand-in model, in memory. */
+/** Tests: one index, every profile's, over a stand-in model, in memory. */
 export function useSemantic(s: Semantic) { shared = s; }

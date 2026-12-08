@@ -10,7 +10,9 @@
 // (a wifi change, the laptop waking), and is "unreachable" only when that reopen fails, then reopened on a growing delay.
 import { heardOf } from "@/core/record-protocol";
 import type { Heard } from "@/core/sync";
+import { PROFILE_HEADER } from "@/core/profiles";
 import { note } from "@/lib/net";
+import { PROFILE } from "@/lib/profile";
 import type { Relayed, StreamHandlers } from "@/lib/tab-sync";
 import { api, message } from "./api";
 
@@ -31,6 +33,9 @@ export function endOf(o: { opened: number | null; last: number; now: number }): 
 export const dead = (last: number, now: number) => now - last > IDLE + SLACK;
 
 const TOPICS = ["notes", "attachments", "tasks", "links", "chats", "prefs"] as const;
+/** A topic as this page's profile's (lib/profile.ts): an EventSource sends no header of ours, so the subscription carries it,
+ *  and PocketBase names each event by the whole topic. */
+const topic = (t: (typeof TOPICS)[number]) => `${t}?options=${encodeURIComponent(JSON.stringify({ headers: { [PROFILE_HEADER]: PROFILE } }))}`;
 const RETRY = 1000, RETRY_MAX = 60_000, BRIEF = 10_000;
 
 /** Runs the feed until the returned stop: records to `heard`, `gap` when events may have been missed (and a full pull is due),
@@ -61,7 +66,7 @@ export function watch({ heard, gap, feed, relay }: StreamHandlers): () => void {
     mine.addEventListener("PB_CONNECT", (ev) => {
       heardFrom();
       const { clientId } = JSON.parse((ev as MessageEvent).data);
-      api.post("realtime", { clientId, subscriptions: TOPICS }).then(() => {
+      api.post("realtime", { clientId, subscriptions: TOPICS.map(topic) }).then(() => {
         if (es !== mine) return;
         wait = RETRY;
         feed(undefined);
@@ -81,11 +86,11 @@ export function watch({ heard, gap, feed, relay }: StreamHandlers): () => void {
       const h = heardOf(topic, action, r);
       if (h) heard(h); else gap();                           // a record not of the shape known here: read everything again
     };
-    for (const topic of ["notes", "tasks", "links"] as const) mine.addEventListener(topic, record(topic));
+    for (const t of ["notes", "tasks", "links"] as const) mine.addEventListener(topic(t), record(t));
     const other = (e: (data: { record?: unknown }) => Relayed) => (ev: Event) => { heardFrom(); relay(e(JSON.parse((ev as MessageEvent).data))); };
-    mine.addEventListener("attachments", other(() => ({ topic: "attachments" })));
-    mine.addEventListener("chats", other(() => ({ topic: "chats" })));
-    mine.addEventListener("prefs", (ev) => {
+    mine.addEventListener(topic("attachments"), other(() => ({ topic: "attachments" })));
+    mine.addEventListener(topic("chats"), other(() => ({ topic: "chats" })));
+    mine.addEventListener(topic("prefs"), (ev) => {
       heardFrom();
       const { action, record: r } = JSON.parse((ev as MessageEvent).data);
       if (action !== "delete") relay({ topic: "prefs", record: r });

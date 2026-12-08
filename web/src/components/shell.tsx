@@ -18,6 +18,7 @@ import { AssistantFab } from "@/components/assistant/fab";
 import { Dock } from "@/components/assistant/dock";
 import { LensChip } from "@/components/lens-switcher";
 import { NotePage } from "@/components/note-page";
+import { ProfileMenu } from "@/components/profile-menu";
 import { Palette } from "@/components/palette";
 import { QuickAdd, type Start } from "@/components/quick-add";
 import { Rail } from "@/components/rail";
@@ -155,7 +156,7 @@ export function Shell() {
                 <SheetContent side="left" className="w-64 p-0"><SheetTitle className="sr-only">Views</SheetTitle><Rail onSearch={search} onPick={() => setMenu(false)} /></SheetContent>
               </Sheet>
 
-              <motion.div layout="position" transition={railMove} className="flex min-w-0 flex-1 flex-col">
+              <motion.div layout="position" transition={railMove} className="relative flex min-w-0 flex-1 flex-col">
                 <div className={cn("flex h-12 shrink-0 items-center gap-1 border-b border-line px-2 max-md:hidden lg:hidden", focus && "hidden")}>
                   <Button variant="ghost" size="icon" aria-label="Views" onClick={() => setMenu(true)}><Menu /></Button>
                   <span className="flex-1 truncate font-semibold">{titleOf(view)}</span>
@@ -163,10 +164,13 @@ export function Shell() {
                   {!onChatPage ? <Button variant={dock.open ? "secondary" : "ghost"} size="icon" aria-label="Assistant" aria-pressed={dock.open} onClick={() => setDock({ open: !dock.open })}><Sparkles /></Button> : null}
                   <Button variant="ghost" size="icon" aria-label="Search" onClick={() => setPalette(true)}><CommandIcon /></Button>
                   <Button variant="ghost" size="icon" aria-label={tasks ? "New task" : "New note"} onClick={() => (tasks ? setAdding(startOf(kind)) : newNote())}><Plus /></Button>
+                  <ProfileMenu className="mx-1" />
                 </div>
 
                 {/* What a route change crossfades (`data-vt="page"`, index.css): the rail, the app bar, the tabs and the dock stay put */}
                 <div data-vt="page" className="flex min-h-0 flex-1"><Outlet /></div>
+                {/* From `lg` no bar runs across the page: the profile sits in its corner */}
+                {focus ? null : <ProfileMenu className="absolute top-3 right-4 z-10 max-lg:hidden" />}
               </motion.div>
             </div>
             {note ? <NoteLayer id={note} reach={bar} /> : null}

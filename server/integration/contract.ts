@@ -8,6 +8,7 @@ import { newTask } from "../../packages/core/src/todo";
 import { linkRecord, newLink } from "../../packages/core/src/record-links";
 import { readChatHistory, serializeChatHistory } from "../../packages/core/src/chat-history";
 import { photoUrl } from "../../packages/core/src/server-urls";
+import { profiles } from "../../packages/core/src/profiles";
 
 const url = process.env.TEF_CONTRACT_URL;
 if (!url || !/^http:\/\/127\.0\.0\.1:\d+$/.test(url)) throw new Error("Run bun --no-env-file server/integration/run.ts");
@@ -238,4 +239,65 @@ test("tasks: a repeat takes a month's anchor on months and years only", async ()
   for (const every of ["1w@30", "1m@28", "+1m@30", "1m@"]) {
     expect((await raw("collections/tasks/records", "POST", { ...newTask(id(), { title: "Bad" }), every })).status).toBe(400);
   }
+});
+
+test("profiles: each sees and changes its own records only; a request without one is the owner's; the PIN routes", async () => {
+  const them = profiles(pb.transport(s));
+  expect((await them.list()).map((p) => p.id)).toContain("owner");
+  expect((await raw("tefnotes/profiles", "POST", { name: "" })).status).toBe(400);
+  expect((await raw("tefnotes/profiles", "POST", { name: "Kid", pin: "12" })).status).toBe(400);
+  const kid = await them.create("Kid", "4321");
+  expect(kid).toMatchObject({ name: "Kid", locked: true });
+  expect(JSON.stringify(await pb.call(s, record("profiles", kid.id)))).not.toContain("4321");   // the PIN's field is hidden
+  const k = { url, profile: kid.id };
+
+  // Records: a create is the request's profile's whatever the body says; the others can't see, change or delete it
+  const mine = await note(), theirs = await pb.call(k, "collections/notes/records",
+    pb.json("POST", { path: `notes/${id()}.md`, text: "# Kid's\n", profile: "owner" }));
+  expect(theirs.profile).toBe(kid.id);
+  expect((await pb.list(s)).map((n) => n.rec)).not.toContain(theirs.id);
+  expect((await pb.list(k)).map((n) => n.rec)).toEqual([theirs.id]);
+  expect(await pb.get(k, mine.rec)).toBeNull();
+  expect((await raw(record("notes", theirs.id), "PATCH", { text: "# Mine now\n", rev: 1 })).status).toBe(404);
+  expect((await raw(`${record("notes", theirs.id)}?rev=1`, "DELETE")).status).toBe(404);
+  await pb.call(k, record("notes", theirs.id), pb.json("PATCH", { text: "# Kid's, still\n", rev: 1, profile: "owner" }));
+  expect((await pb.call(k, record("notes", theirs.id))).profile).toBe(kid.id);   // and never moves
+  // A note's path is the server's (its photos go by it); the agent's own files are each profile's
+  await expect(pb.create(k, recordId(), mine.path, "# Same path\n")).rejects.toBeInstanceOf(Conflict);
+  await pb.create(s, recordId(), "agent/memory.md", "# Owner's memory\n");
+  await pb.create(k, recordId(), "agent/memory.md", "# Kid's memory\n");
+  expect((await pb.read(k, "agent/memory.md"))?.text).toBe("# Kid's memory\n");
+  // A tag's name is unique within a profile only; tasks too are each profile's
+  await pb.call(s, "collections/tags/records", pb.json("POST", { name: "school" }));
+  await pb.call(k, "collections/tags/records", pb.json("POST", { name: "school" }));
+  const homework = await pb.tasks.create(k, newTask(id(), { title: "Homework" }));
+  expect((await pb.call(s, `collections/tasks/records?filter=${encodeURIComponent(`id = '${homework.id}'`)}`)).items).toEqual([]);
+  // Preferences: each profile's record is keyed by its id, and the owner's stays the owner's
+  const prefs = prefsRemote(pb.transport(k), kid.id);
+  expect(await prefs.get()).toBeNull();
+  await patchPrefs(prefs, { theme: "dawn" });
+  expect((await prefs.get())?.prefs.theme).toBe("dawn");
+  expect((await pb.call(s, "collections/prefs/records")).items.map((r: { key: string }) => r.key)).not.toContain(kid.id);
+
+  // The PIN: tried, changed only with it, taken off
+  const wrong = await raw(`tefnotes/profiles/${kid.id}/unlock`, "POST", { pin: "0000" });
+  expect([wrong.status, await wrong.json()]).toEqual([403, { error: "That PIN is not this profile's." }]);   // one reply, readable
+  await them.unlock(kid.id, "4321");
+  expect((await raw(`tefnotes/profiles/${kid.id}`, "POST", { name: "Anna" })).status).toBe(403);
+  expect((await raw(`tefnotes/profiles/${kid.id}`, "POST", { name: "Anna", current: "0000" })).status).toBe(403);
+  expect((await them.list()).find((p) => p.id === kid.id)?.name).not.toBe("Anna");   // a refused change is not saved
+  expect(await them.change(kid.id, { name: "Anna", current: "4321" })).toMatchObject({ name: "Anna", locked: true });
+  expect(await them.change(kid.id, { pin: "", current: "4321" })).toMatchObject({ locked: false });
+  await them.unlock(kid.id, "anything");                     // no PIN: nothing to unlock
+  // A colour and a picture, each taken off with ""
+  const face = "data:image/jpeg;base64,/9j/AAAA";
+  expect(await them.change(kid.id, { color: "teal", picture: face })).toMatchObject({ color: "teal", picture: face });
+  expect((await them.list()).find((p) => p.id === kid.id)).toMatchObject({ color: "teal", picture: face });
+  expect((await raw(`tefnotes/profiles/${kid.id}`, "POST", { picture: "https://example.com/a.jpg" })).status).toBe(400);
+  expect(await them.change(kid.id, { color: "", picture: "" })).toMatchObject({ color: "", picture: "" });
+  expect((await raw("tefnotes/profiles/nosuchprofile/unlock", "POST", { pin: "1234" })).status).toBe(404);
+  // Too many wrong ones wait
+  await them.change(kid.id, { pin: "1111" });
+  for (let i = 0; i < 5; i++) expect((await raw(`tefnotes/profiles/${kid.id}/unlock`, "POST", { pin: "0000" })).status).toBe(403);
+  expect((await raw(`tefnotes/profiles/${kid.id}/unlock`, "POST", { pin: "1111" })).status).toBe(429);
 });

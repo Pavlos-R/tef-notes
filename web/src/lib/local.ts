@@ -19,6 +19,7 @@ import type { Topic } from "@/core/changes";
 import { recordId } from "@/core/client/ids";
 import { linkRowOf, noteRowOf, ROWS_VERSION, taskRowOf } from "@/core/rows";
 import type { LinkRow, NoteRow, Store, Table, TaskRow } from "@/core/sync";
+import { own } from "./profile";
 import type { Rows } from "./tab-sync";
 
 const KEYS = { notes: "n:", tasks: "t:", links: "l:" } as const;
@@ -116,7 +117,7 @@ export function readStored(entries: [string, unknown][]): Stored {
 }
 
 const hasIdb = typeof indexedDB !== "undefined";
-const kv = createStore("tefnotes-sync", "rows");
+const kv = createStore(own("tefnotes-sync"), "rows");   // each profile's copy its own database (lib/profile.ts)
 let timer: ReturnType<typeof setTimeout> | undefined;
 const WAIT = 100;
 

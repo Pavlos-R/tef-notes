@@ -2,6 +2,7 @@
 // the page's own origin like every other call, and the server refuses one whose Origin isn't its own.
 import { FISH_USAGE, fishUsageOf, type FishUsage } from "@/core/fish-usage";
 import { talkStatusOf, talkVoicesOf, type TalkStatus, type TalkVoice } from "@/core/talk";
+import { PROFILE } from "@/lib/profile";
 import type { Deps } from "@/lib/talk-session";
 import { api, orNull } from "./api";
 
@@ -13,7 +14,7 @@ export async function status(): Promise<TalkStatus | null> {
 
 /** The socket to `/agent/talk`, its frames text (JSON) or binary (audio, as an ArrayBuffer). */
 export const open: Deps["open"] = (on) => {
-  const ws = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/agent/talk`);
+  const ws = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/agent/talk?profile=${PROFILE}`);   // a socket takes no header
   ws.binaryType = "arraybuffer";
   ws.onopen = () => on.open();
   ws.onmessage = (e: MessageEvent<string | ArrayBuffer>) => on.message(e.data);

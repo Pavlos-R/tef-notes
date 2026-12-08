@@ -103,7 +103,7 @@ export class NoteService {
     const words = this.words(visible, query), title = new Map(visible.map((n) => [n.path, n.title]));
     const allow = this.lens ? new Set(visible.filter((n) => n.path.startsWith("notes/")).map((n) => n.path)) : undefined;
     let near: Near[] = [];
-    try { near = await semantic().near(all, query, limit * 2, await allPdfs(this.server, all), allow); } catch (e) { console.error(`agent: search by meaning failed: ${(e as Error).message}`); }
+    try { near = await semantic(this.server.profile).near(all, query, limit * 2, await allPdfs(this.server, all), allow); } catch (e) { console.error(`agent: search by meaning failed: ${(e as Error).message}`); }
     const fused = new Map<string, Hit & { score: number }>();
     const add = (list: { path: string; snippet: string }[], how: Hit["match"]) => list.forEach((h, i) => {
       const had = fused.get(h.path), score = 1 / (RRF + i + 1);

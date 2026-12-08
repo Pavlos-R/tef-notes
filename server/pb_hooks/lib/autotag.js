@@ -90,9 +90,9 @@ function failed(prev, rev, hash, now) {
 const FAILED = "CASE WHEN json_valid(tagFailed) THEN tagFailed END";
 const FAILED_HERE = `(IFNULL(json_extract(${FAILED}, '$.rev'), -1) = CAST(rev AS INTEGER) AND IFNULL(json_extract(${FAILED}, '$.hash'), '') = {:hash})`;
 
-/** The notes a run asks about (bind `hash`, `now`, `cap`: FAIL_CAP, `n`: BATCH): not evaluated in their current state,
+/** A profile's notes a run asks about (bind `owner`: the profile, `hash`, `now`, `cap`: FAIL_CAP, `n`: BATCH): not evaluated in their current state,
  *  and not waiting out a failure in it nor past the cap; the never-tried first, then those due again, newest first. */
-const NOTES_SQL = "SELECT id FROM notes WHERE path LIKE 'notes/%'"
+const NOTES_SQL = "SELECT id FROM notes WHERE path LIKE 'notes/%' AND profile = {:owner}"
   + " AND IFNULL(tagged, '') NOT LIKE CAST(CAST(rev AS INTEGER) AS TEXT) || ':' || {:hash} || ':%'"
   + ` AND NOT (${FAILED_HERE} AND (json_extract(${FAILED}, '$.n') >= {:cap} OR json_extract(${FAILED}, '$.next') > {:now}))`
   + ` ORDER BY ${FAILED_HERE} ASC, updated DESC LIMIT {:n}`;
@@ -130,10 +130,10 @@ const definitions = (tags, profiles) => tags.map((t) => ({ name: t.name.trim(), 
     return { ...d, yes: p ? p.yes : [], no: p ? p.no : [], cut: cutOf(p) };
   });
 
-/** The definitions from the database (hooks only): the tag records and every note's tags. */
-function load(app) {
-  const profiles = profile(noteTags(app).map((r) => ({ id: r.id, title: r.title, tags: r.tags, auto: r.autotagged, updated: r.updated })));
-  return definitions(app.findAllRecords("tags").map((r) => ({ name: r.getString("name"), description: r.getString("description"), describedBy: r.getString("describedBy") })), profiles);
+/** Profile `owner`'s definitions from the database (hooks only): its tag records and every note's tags. */
+function load(app, owner) {
+  const profiles = profile(noteTags(app, owner).map((r) => ({ id: r.id, title: r.title, tags: r.tags, auto: r.autotagged, updated: r.updated })));
+  return definitions(app.findRecordsByFilter("tags", "profile = {:owner}", "", 0, 0, { owner }).map((r) => ({ name: r.getString("name"), description: r.getString("description"), describedBy: r.getString("describedBy") })), profiles);
 }
 
 // ---- asking JEV

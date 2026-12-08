@@ -36,10 +36,11 @@ routerAdd("POST", "/api/tefnotes/tags/rename", (e) => require(`${__hooks}/lib/ht
     if (err instanceof lib.Bad) return e.json(400, { error: err.message });
     throw err;
   }
-  const { names } = require(`${__hooks}/lib/rows.js`);
+  const { names } = require(`${__hooks}/lib/rows.js`), owner = require(`${__hooks}/lib/profiles.js`).of(e);
+  const mine = (tx, coll) => tx.findRecordsByFilter(coll, "profile = {:owner}", "", 0, 0, { owner });   // the request's profile's records only
   const out = { tag: req.to, notes: 0, tasks: 0, lenses: 0, merged: false };
   e.app.runInTransaction((tx) => {
-    const defs = tx.findAllRecords("tags").map((r) => ({ id: r.id, name: r.getString("name"), color: r.getString("color"), description: r.getString("description"), describedBy: r.getString("describedBy") }));
+    const defs = mine(tx, "tags").map((r) => ({ id: r.id, name: r.getString("name"), color: r.getString("color"), description: r.getString("description"), describedBy: r.getString("describedBy") }));
     const plan = lib.mergeDefs(defs, req.from, req.to);
     const to = plan.merged ? plan.keep.name : req.to;
     out.tag = to; out.merged = plan.merged;
@@ -53,7 +54,7 @@ routerAdd("POST", "/api/tefnotes/tags/rename", (e) => require(`${__hooks}/lib/ht
 
     const ids = (coll) => {
       const rows = arrayOf(new DynamicModel({ id: "", tags: "" }));
-      tx.db().newQuery(`SELECT id, CAST(IFNULL(tags, '[]') AS TEXT) AS tags FROM ${coll}`).all(rows);
+      tx.db().newQuery(`SELECT id, CAST(IFNULL(tags, '[]') AS TEXT) AS tags FROM ${coll} WHERE profile = {:owner}`).bind({ owner }).all(rows);
       return rows.filter((r) => lib.renamed(names(r.tags), req.from, to)).map((r) => r.id);
     };
     // A note's `tags` column is a copy of its frontmatter, which lib/records.js copies out of the text again: a note whose
@@ -71,7 +72,7 @@ routerAdd("POST", "/api/tefnotes/tags/rename", (e) => require(`${__hooks}/lib/ht
       records.casWrite(tx, "tasks", id, (rec) => { rec.set("tags", lib.renamed(names(rec.getString("tags")), req.from, to)); });
       out.tasks++;
     }
-    for (const rec of tx.findAllRecords("lenses")) {
+    for (const rec of mine(tx, "lenses")) {
       const tags = lib.renamed(names(rec.getString("tags")), req.from, to), exclude = lib.renamed(names(rec.getString("exclude")), req.from, to);
       if (!tags && !exclude) continue;
       if (tags) rec.set("tags", tags);
@@ -80,7 +81,7 @@ routerAdd("POST", "/api/tefnotes/tags/rename", (e) => require(`${__hooks}/lib/ht
       out.lenses++;
     }
     let prefs = null;
-    try { prefs = tx.findFirstRecordByFilter("prefs", "key = 'owner'"); } catch (_) { /* none yet */ }
+    try { prefs = tx.findFirstRecordByFilter("prefs", "key = {:owner}", { owner }); } catch (_) { /* none yet */ }
     if (prefs) {
       let data = null;
       try { data = JSON.parse(prefs.getString("data") || "null"); } catch (_) { /* unreadable: left */ }
@@ -105,7 +106,7 @@ routerAdd("POST", "/api/tefnotes/tags/describe", (e) => require(`${__hooks}/lib/
   if (!key) { log(`no ${ds.label} key: nothing described`); return e.json(503, { error: `The server has no ${ds.label} key.` }); }
 
   try {
-    const have = require(`${__hooks}/lib/rows.js`).noteTags(e.app);
+    const owner = require(`${__hooks}/lib/profiles.js`).of(e), have = require(`${__hooks}/lib/rows.js`).noteTags(e.app, owner);
 
     const describe = (name) => lib.describe(e.app, ds, key, have, name, log, true);
 
@@ -115,7 +116,7 @@ routerAdd("POST", "/api/tefnotes/tags/describe", (e) => require(`${__hooks}/lib/
       if (r.failed) return e.json(502, { error: "The description could not be written." });
       return e.json(200, { tag: req.tag, description: r.description });
     }
-    const names = e.app.findAllRecords("tags").map((r) => r.getString("name").trim()).filter(Boolean).sort((a, b) => a.localeCompare(b));
+    const names = e.app.findRecordsByFilter("tags", "profile = {:owner}", "", 0, 0, { owner }).map((r) => r.getString("name").trim()).filter(Boolean).sort((a, b) => a.localeCompare(b));
     const out = [];
     let failed = 0;
     for (const name of names) {
@@ -136,18 +137,20 @@ cronAdd("tag-describe", "17 * * * *", () => {
   const log = (msg, ...kv) => $app.logger().warn(`tags: ${msg}`, ...kv);
   const key = ds.credential(keys.read);
   if (!key) return;
-  const have = require(`${__hooks}/lib/rows.js`).noteTags($app);
-  for (const rec of $app.findAllRecords("tags")) {
-    const name = rec.getString("name").trim(), n = lib.count(have, name);
-    if (!name || !lib.due(n, rec.getInt("described"), rec.getString("describedBy"))) continue;
-    const r = lib.describe($app, ds, key, have, name, log);
-    if (!r.description) continue;                                 // failed: the next hour tries again
-    // The model took a while: the tag is read again where it is written, and left alone if it moved meanwhile
-    let saved = false;
-    try {
-      $app.runInTransaction((tx) => { saved = lib.saveDescription(tx, rec.id, name, r.description, n); });
-      log(saved ? "described" : "renamed or described meanwhile: left as it is", "tag", name, "notes", n);
-    } catch (err) { log("saving the description failed", "tag", name, "error", String(err).slice(0, 200)); }
+  for (const owner of require(`${__hooks}/lib/profiles.js`).all($app)) {
+    const have = require(`${__hooks}/lib/rows.js`).noteTags($app, owner);
+    for (const rec of $app.findRecordsByFilter("tags", "profile = {:owner}", "", 0, 0, { owner })) {
+      const name = rec.getString("name").trim(), n = lib.count(have, name);
+      if (!name || !lib.due(n, rec.getInt("described"), rec.getString("describedBy"))) continue;
+      const r = lib.describe($app, ds, key, have, name, log);
+      if (!r.description) continue;                                 // failed: the next hour tries again
+      // The model took a while: the tag is read again where it is written, and left alone if it moved meanwhile
+      let saved = false;
+      try {
+        $app.runInTransaction((tx) => { saved = lib.saveDescription(tx, rec.id, name, r.description, n); });
+        log(saved ? "described" : "renamed or described meanwhile: left as it is", "tag", name, "notes", n);
+      } catch (err) { log("saving the description failed", "tag", name, "error", String(err).slice(0, 200)); }
+    }
   }
 });
 

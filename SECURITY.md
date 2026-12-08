@@ -65,6 +65,16 @@ on every device would add friction without keeping out anyone the network does n
 - TEF Notes has no backups of its own. See the README's "Backups". The updater's snapshot before an update is the only
   copy it makes.
 
+## Profiles and their PINs
+
+Profiles (`server/pb_migrations/1796100000_profiles.js`) keep a household's members out of each other's way; they are not
+a boundary between them. A request names its profile with the `X-Tef-Profile` header and the API rules trust it, so
+anyone on the network can read or write any profile by naming it. A profile's four-digit PIN locks it in the web app
+only: the server checks it (salted SHA-256 in a hidden field, five wrong ones then a wait that doubles up to 15 minutes)
+before the app opens the profile or changes its name, PIN, picture or colour, but nothing else asks for it. What a browser kept of a
+profile for offline use (IndexedDB, localStorage) stays readable to anyone at that browser. Photos, files attached to
+chats and link previews are shared by every profile, found by an id that is hard to guess.
+
 ## Reporting a vulnerability
 
 Use GitHub's private vulnerability reporting: on this repository, open the **Security** tab and choose **Report a

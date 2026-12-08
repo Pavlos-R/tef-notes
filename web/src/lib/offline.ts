@@ -4,9 +4,10 @@
 // (which mounts it) and Settings (which clears it) share the one.
 import { createStore, del, get, set } from "idb-keyval";
 import { throttled } from "./persist";
+import { own } from "./profile";
 import { clear, getStatus } from "./sync";
 
-export const persister = throttled({ get, set, del }, "query-cache", 1000, createStore("tefnotes", "query"));
+export const persister = throttled({ get, set, del }, "query-cache", 1000, createStore(own("tefnotes"), "query"));
 
 /** The service worker's cache of attachment files (sw/sw.ts names it the same). */
 const FILES = "attachment-files";

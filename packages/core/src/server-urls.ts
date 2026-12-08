@@ -4,7 +4,9 @@
 import type { LinkPreview } from "./hyperlinks";
 import type { Photo } from "./photos";
 
-export type Server = { url: string };                      // https://host[:port], no trailing slash
+/** `url`: https://host[:port], no trailing slash. `profile`: whose records its requests are (profiles.ts); the owner's
+ *  when unset. */
+export type Server = { url: string; profile?: string };
 
 /** A tile picture's two sizes, PocketBase thumbs (declared on the fields in pb_migrations/1794200000_thumbs.js) and the
  *  agent's PDF pages alike: `blur` a few hundred bytes, shown blurred at once; `sharp` the one that fades in over it. */

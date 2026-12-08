@@ -6,8 +6,9 @@
 // (`takePrefs` and `pullPrefs`, called by hooks/live.ts `useLive`).
 import { useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
-import { isPrefPath, PREFS_KEY, prefsOf, type LayoutPrefs, type Prefs, type PrefsPatch } from "@/core/prefs";
+import { isPrefPath, prefsOf, type LayoutPrefs, type Prefs, type PrefsPatch } from "@/core/prefs";
 import { prefsSync, type PrefsCopy } from "@/core/prefs-sync";
+import { own, PROFILE } from "@/lib/profile";
 import { STORAGE } from "@/lib/storage-keys";
 import { remote } from "@/services/prefs";
 import { layoutNow } from "./media";
@@ -15,7 +16,7 @@ import { persisted } from "./store";
 
 // Stored flat, `dirty` beside the preferences' own keys: the boot script reads `theme` and `accent` at the top
 type Stored = Prefs & { dirty?: string[] };
-const local = persisted<Stored>(STORAGE.prefs, (p) => {
+const local = persisted<Stored>(own(STORAGE.prefs), (p) => {
   const dirty = Array.isArray(p.dirty) ? p.dirty.filter(isPrefPath) : [];
   return { ...prefsOf(p), ...(dirty.length ? { dirty } : {}) };
 });
@@ -54,7 +55,7 @@ export function setPrefs(patch: PrefsPatch) {
 
 /** A `prefs` record from the realtime feed: the owner's becomes the copy, what is unsent here kept over it. */
 export function takePrefs(record: { id: string; key?: unknown; data?: unknown }) {
-  if (record.key === PREFS_KEY) sync.take(prefsOf(record.data));
+  if (record.key === PROFILE) sync.take(prefsOf(record.data));
 }
 
 /** Fetches the server's preferences into the copy, then sends what is unsent here. */

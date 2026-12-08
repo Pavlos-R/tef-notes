@@ -3,6 +3,7 @@ import { defaultShouldDehydrateQuery } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { RouterProvider } from "@tanstack/react-router";
 import { MotionConfig } from "motion/react";
+import { ProfileGate } from "@/components/profile-gate";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useApplyAppearance } from "@/hooks/appearance";
 import { usePrefsSync } from "@/hooks/prefs";
@@ -21,7 +22,7 @@ function Look() {
   return null;
 }
 
-/** The providers every route sits in, then the router (router.ts), whose root (routes/__root.tsx) holds the rest. */
+/** The providers every route sits in, then the profile's gate (components/profile-gate.tsx) and the router (router.ts), whose root (routes/__root.tsx) holds the rest. */
 export function Root() {
   return (
     <PersistQueryClientProvider
@@ -35,7 +36,7 @@ export function Root() {
       <AnimateUIProvider>
         <MotionConfig reducedMotion="user">
           <TooltipProvider delayDuration={400}>
-            <RouterProvider router={router} />
+            <ProfileGate><RouterProvider router={router} /></ProfileGate>
           </TooltipProvider>
         </MotionConfig>
       </AnimateUIProvider>

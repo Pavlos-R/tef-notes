@@ -1,0 +1,57 @@
+// lib/profiles.js: which profile a request acts for, what a name and a PIN may be, and how long wrong PINs wait.
+import { describe, expect, test } from "bun:test";
+const lib = require("../pb_hooks/lib/profiles.js");
+
+const req = (headers) => ({ requestInfo: () => ({ headers }) });
+
+describe("of", () => {
+  test("the header's profile, the owner's without one", () => {
+    expect(lib.of(req({ x_tef_profile: "kid0001" }))).toBe("kid0001");
+    expect(lib.of(req({ x_tef_profile: " kid0001 " }))).toBe("kid0001");
+    expect(lib.of(req({}))).toBe("owner");
+    expect(lib.of(req({ x_tef_profile: "" }))).toBe("owner");
+  });
+});
+
+describe("names and PINs", () => {
+  test("a name is 1 to 40 characters, trimmed", () => {
+    expect(lib.nameOf(" Anna ")).toBe("Anna");
+    for (const bad of ["", "  ", "x".repeat(41), 3, null]) expect(lib.nameOf(bad)).toBeNull();
+  });
+  test("a PIN is four digits", () => {
+    expect(lib.pinOf("0042")).toBe("0042");
+    for (const bad of ["042", "00421", "abcd", 1234, null, " 1234"]) expect(lib.pinOf(bad)).toBeNull();
+  });
+});
+
+describe("colours and pictures", () => {
+  test("a colour is a short lowercase name, or none", () => {
+    for (const ok of ["blue", ""]) expect(lib.colorOf(ok)).toBe(ok);
+    for (const bad of ["Blue", "#00f", "x".repeat(13), 3, null]) expect(lib.colorOf(bad)).toBeNull();
+  });
+  test("a picture is a small image data: URL, or none", () => {
+    for (const ok of ["data:image/jpeg;base64,AAAA", "data:image/png;base64,iVBO==", ""]) expect(lib.pictureOf(ok)).toBe(ok);
+    for (const bad of ["data:image/svg+xml;base64,AAAA", "https://example.com/a.jpg", "data:image/jpeg;base64,<script>",
+      `data:image/jpeg;base64,${"A".repeat(lib.PICTURE_MAX)}`, null]) expect(lib.pictureOf(bad)).toBeNull();
+  });
+});
+
+describe("wrong PINs", () => {
+  const T = 1_000_000;
+  test("a refusal is the answer to give, not the reply itself", () => {
+    expect(lib.refusal("ok")).toBeNull();
+    expect(lib.refusal("wrong")).toEqual([403, "That PIN is not this profile's."]);
+    expect(lib.refusal("wait")?.[0]).toBe(429);
+  });
+  test("the first few are free; then each waits, twice as long as the one before, up to a cap", () => {
+    let f = null;
+    for (let i = 0; i < lib.TRIES - 1; i++) { f = lib.failed(f, T); expect(lib.wait(f, T)).toBe(0); }
+    f = lib.failed(f, T);
+    expect(lib.wait(f, T)).toBe(30_000);
+    expect(lib.wait(f, T + 30_000)).toBe(0);
+    f = lib.failed(f, T);
+    expect(lib.wait(f, T)).toBe(60_000);
+    for (let i = 0; i < 20; i++) f = lib.failed(f, T);
+    expect(lib.wait(f, T)).toBe(15 * 60_000);
+  });
+});

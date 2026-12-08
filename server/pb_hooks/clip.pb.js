@@ -57,15 +57,15 @@ routerAdd("POST", "/api/tefnotes/clip/suggest", (e) => require(`${__hooks}/lib/h
   }
 
   try {
-    const now = Date.now();
+    const now = Date.now(), owner = require(`${__hooks}/lib/profiles.js`).of(e);
     const rows = arrayOf(new DynamicModel({ path: "", title: "", tags: "", pinned: 0, updated: "" }));
-    e.app.db().newQuery("SELECT path, title, CAST(IFNULL(tags, '[]') AS TEXT) AS tags, pinned + 0 AS pinned, updated FROM notes WHERE path LIKE 'notes/%' AND NOT IFNULL(archived, 0)").all(rows);   // never filed into an archived note
+    e.app.db().newQuery("SELECT path, title, CAST(IFNULL(tags, '[]') AS TEXT) AS tags, pinned + 0 AS pinned, updated FROM notes WHERE path LIKE 'notes/%' AND profile = {:owner} AND NOT IFNULL(archived, 0)").bind({ owner }).all(rows);   // never filed into an archived note
     const index = lib.noteIndex(rows.map((r) => lib.row({ path: r.path, title: r.title, tags: r.tags, pinned: r.pinned, updated: r.updated })));
     const open = arrayOf(new DynamicModel({ id: "", title: "", scheduled: "", due: "", updated: "" }));
-    e.app.db().newQuery("SELECT t.id AS id, t.title AS title, IFNULL(t.`when`, '') AS scheduled, IFNULL(t.due, '') AS due, t.updated AS updated FROM tasks t WHERE IFNULL(t.done, '') = '' ORDER BY t.updated DESC LIMIT {:n}").bind({ n: lib.TASKS }).all(open);
+    e.app.db().newQuery("SELECT t.id AS id, t.title AS title, IFNULL(t.`when`, '') AS scheduled, IFNULL(t.due, '') AS due, t.updated AS updated FROM tasks t WHERE IFNULL(t.done, '') = '' AND t.profile = {:owner} ORDER BY t.updated DESC LIMIT {:n}").bind({ owner, n: lib.TASKS }).all(open);
     const tasks = lib.taskIndex(open.map((r) => lib.taskRow(r)));
     let memory = "";
-    try { memory = e.app.findFirstRecordByFilter("notes", "path = {:p}", { p: core.MEMORY }).getString("text").trim(); } catch (_) { /* none yet */ }
+    try { memory = e.app.findFirstRecordByFilter("notes", "path = {:p} && profile = {:owner}", { p: core.MEMORY, owner }).getString("text").trim(); } catch (_) { /* none yet */ }
     const ps = lib.passages(clip.text);
 
     let out = lib.suggest(null, index, tasks, ps);
@@ -102,10 +102,10 @@ routerAdd("POST", "/api/tefnotes/clip/tags", (e) => require(`${__hooks}/lib/http
     if (err instanceof lib.Bad) return e.json(400, { error: err.message });
     throw err;
   }
-  const defs = auto.load(e.app);
+  const owner = require(`${__hooks}/lib/profiles.js`).of(e), defs = auto.load(e.app, owner);
   // Every tag the owner could add by hand: the defined ones (JEV scores those) and any a note or task carries undefined.
   const used = arrayOf(new DynamicModel({ name: "" }));
-  e.app.db().newQuery("SELECT DISTINCT TRIM(j.value) AS name FROM notes, json_each(IFNULL(notes.tags, '[]')) j WHERE j.type = 'text' UNION SELECT DISTINCT TRIM(j.value) FROM tasks, json_each(IFNULL(tasks.tags, '[]')) j WHERE j.type = 'text'").all(used);
+  e.app.db().newQuery("SELECT DISTINCT TRIM(j.value) AS name FROM notes, json_each(IFNULL(notes.tags, '[]')) j WHERE j.type = 'text' AND notes.profile = {:owner} UNION SELECT DISTINCT TRIM(j.value) FROM tasks, json_each(IFNULL(tasks.tags, '[]')) j WHERE j.type = 'text' AND tasks.profile = {:owner}").bind({ owner }).all(used);
   const names = [...new Set([...defs.map((d) => d.name), ...used.map((u) => u.name).filter(Boolean)])];
   const scored = (ps) => {
     const seen = new Set(ps.map((x) => x.name));
@@ -131,6 +131,7 @@ routerAdd("POST", "/api/tefnotes/clip/tags", (e) => require(`${__hooks}/lib/http
 routerAdd("POST", "/api/tefnotes/clip", (e) => require(`${__hooks}/lib/http.js`).route(e, "clip", "The clip could not be saved.", () => {
   const lib = require(`${__hooks}/lib/clip.js`), core = require(`${__hooks}/lib/core.js`), ds = require(`${__hooks}/lib/llm.js`).llm(), keys = require(`${__hooks}/lib/keys.js`);
   const { without } = require(`${__hooks}/lib/autotag.js`), { env } = require(`${__hooks}/lib/env.js`), records = require(`${__hooks}/lib/records.js`), rows = require(`${__hooks}/lib/rows.js`);
+  const owner = require(`${__hooks}/lib/profiles.js`).of(e);   // what it reads and writes is this profile's
   const log = (msg, ...kv) => e.app.logger().warn(`clip: ${msg}`, ...kv);
 
   let clip, files = [];
@@ -154,7 +155,7 @@ routerAdd("POST", "/api/tefnotes/clip", (e) => require(`${__hooks}/lib/http.js`)
 
   // A new note or task carries the minimal lens tag needed, whichever client sent it: the clients send the owner's picks alone
   let prefs = null;
-  try { prefs = JSON.parse(e.app.findFirstRecordByData("prefs", "key", "owner").getString("data") || "null"); } catch (_) { /* none saved yet: no lens */ }
+  try { prefs = JSON.parse(e.app.findFirstRecordByData("prefs", "key", owner).getString("data") || "null"); } catch (_) { /* none saved yet: no lens */ }
   clip.tags = lib.savedTags(clip, lib.lensTagsOf(prefs, (id) => {
     try { return rows.names(e.app.findRecordById("lenses", id).getString("tags")); } catch (_) { return null; }
   }));
@@ -244,7 +245,7 @@ routerAdd("POST", "/api/tefnotes/clip", (e) => require(`${__hooks}/lib/http.js`)
     const made = { path, title, text: () => core.serializeNote({ title: made.title, created: core.localDay(now), tags: without(clip.tags, []) }, body) };
     return made;
   };
-  const saveNote = (tx, made) => records.create(tx, "notes", (r) => { r.set("path", made.path); r.set("text", made.text()); }, { taint: true });
+  const saveNote = (tx, made) => records.create(tx, "notes", (r) => { r.set("profile", owner); r.set("path", made.path); r.set("text", made.text()); }, { taint: true });
   /** A clip of files alone: once they are stored under `made`, the agent's title for them (a PDF's first pages, a photo
    *  looked at), on the unsaved note too; else `title`, the clip's own. Titling never fails the save. */
   const AGENT = env("TEF_NOTES_AGENT") || "http://agent:8098";
@@ -283,7 +284,7 @@ routerAdd("POST", "/api/tefnotes/clip", (e) => require(`${__hooks}/lib/http.js`)
     let out = null;
     if (clip.target.kind === "task") {
       const id = clip.target.id, gone = () => e.json(404, { error: "That task no longer exists." });
-      try { e.app.findRecordById("tasks", id); } catch (_) { return gone(); }
+      try { if (e.app.findRecordById("tasks", id).getString("profile") !== owner) return gone(); } catch (_) { return gone(); }
       const body = lib.bodyOf(clip, clip.line, note, lib.fileLines(clip), summary);
       let full = false;
       e.app.runInTransaction((tx) => {
@@ -301,7 +302,7 @@ routerAdd("POST", "/api/tefnotes/clip", (e) => require(`${__hooks}/lib/http.js`)
     } else if (clip.target.kind === "note") {
       const target = clip.target.path;
       let id;
-      try { id = e.app.findFirstRecordByFilter("notes", "path = {:p}", { p: target }).id; } catch (_) { return e.json(404, { error: "That note no longer exists." }); }
+      try { id = e.app.findFirstRecordByFilter("notes", "path = {:p} && profile = {:owner}", { p: target, owner }).id; } catch (_) { return e.json(404, { error: "That note no longer exists." }); }
       const body = lib.bodyOf(clip, clip.line, note, attach(core.noteIdOf(target)), summary);
       e.app.runInTransaction((tx) => {
         let title = "";
@@ -326,8 +327,9 @@ routerAdd("POST", "/api/tefnotes/clip", (e) => require(`${__hooks}/lib/http.js`)
       e.app.runInTransaction((tx) => {
         const saved = made ? saveNote(tx, made) : null;
         const next = new DynamicModel({ n: 0 });
-        tx.db().newQuery('SELECT IFNULL(MAX("order"), -1) + 1 AS n FROM tasks').one(next);
+        tx.db().newQuery('SELECT IFNULL(MAX("order"), -1) + 1 AS n FROM tasks WHERE profile = {:owner}').bind({ owner }).one(next);
         const task = records.create(tx, "tasks", (t) => {
+          t.set("profile", owner);
           t.set("title", title);
           t.set("notes", text);
           t.set("checklist", []);
@@ -336,6 +338,7 @@ routerAdd("POST", "/api/tefnotes/clip", (e) => require(`${__hooks}/lib/http.js`)
         }, { taint: true });
         if (saved) {
           const link = new Record(tx.findCollectionByNameOrId("links"));
+          link.set("profile", owner);
           link.set("fromTask", task.id);
           link.set("toNote", saved.id);
           link.set("role", "about");

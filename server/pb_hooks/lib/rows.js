@@ -17,11 +17,11 @@ function spread(list, n) {
   return Array.from({ length: n }, (_, i) => list[Math.round((i * (list.length - 1)) / (n - 1))]);
 }
 
-/** Every note's `{ id, path, title, tags, autotagged, updated }` from `app`'s database (hooks only): the notes under
- *  `notes/`, their tags and the auto-tagger's as lists, `updated` PocketBase's text. */
-function noteTags(app) {
+/** Every note's `{ id, path, title, tags, autotagged, updated }` of profile `owner` from `app`'s database (hooks only):
+ *  the notes under `notes/`, their tags and the auto-tagger's as lists, `updated` PocketBase's text. */
+function noteTags(app, owner) {
   const out = arrayOf(new DynamicModel({ id: "", path: "", title: "", tags: "", autotagged: "", updated: "" }));
-  app.db().newQuery("SELECT id, path, title, CAST(IFNULL(tags, '[]') AS TEXT) AS tags, CAST(IFNULL(autotagged, '[]') AS TEXT) AS autotagged, updated FROM notes WHERE path LIKE 'notes/%'").all(out);
+  app.db().newQuery("SELECT id, path, title, CAST(IFNULL(tags, '[]') AS TEXT) AS tags, CAST(IFNULL(autotagged, '[]') AS TEXT) AS autotagged, updated FROM notes WHERE path LIKE 'notes/%' AND profile = {:owner}").bind({ owner }).all(out);
   return out.map((r) => ({ id: r.id, path: r.path, title: r.title, tags: names(r.tags), autotagged: names(r.autotagged), updated: r.updated }));
 }
 

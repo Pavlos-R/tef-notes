@@ -24,6 +24,7 @@ import { taskOf, type Task } from "@/core/todo";
 import { addDays } from "@/core/dates";
 import { localDay } from "@/core/days";
 import type { Server } from "@/core/server-urls";
+import { profiles } from "@/core/profiles";
 import { time } from "./application/metadata";
 import { deliver, subscriptions, vapid, type Outcome, type Sub, type Vapid } from "./push";
 
@@ -163,13 +164,16 @@ export async function prune(server: Server, now: number): Promise<void> {
 /** Scans every minute (and once now), and prunes hourly. A failed scan is logged and the next one tries again. */
 export function startReminders(server: Server): void {
   void vapid().then((v) => { if (v && !process.env.TZ) console.error("agent: TZ is not set: reminders are read in the container's zone (UTC), which must be the owner's; set TZ in .env"); });
-  const ports = pbPorts(server), armed = new Set<string>();
+  const armed = new Map<string, Set<string>>();   // each profile's: its tasks ring on its own devices
   let running: Promise<void> | undefined, last = 0;
   const tick = () => {
     if (running) return;
     const now = Date.now();
     running = (async () => {
-      await scan(ports, now, armed);
+      for (const { id } of await profiles(pb.transport(server)).list()) {
+        if (!armed.has(id)) armed.set(id, new Set());
+        await scan(pbPorts({ ...server, profile: id }), now, armed.get(id));
+      }
       if (now - last >= 3_600_000) { await prune(server, now); last = now; }
     })().catch((e) => console.error(`agent: reminders failed: ${(e as Error).message}`)).finally(() => { running = undefined; });
   };

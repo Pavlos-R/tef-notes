@@ -171,6 +171,28 @@ note (its backlinks), a task made from a clipped picture (about the new note hol
 - A client that predates links may still send a task's `note`: PocketBase ignores a body field the collection does not
   have, so the write lands without it.
 
+## Profiles
+
+One server holds several profiles (`profiles`, `server/pb_migrations/1796100000_profiles.js`): notes, tasks, links, lenses,
+tags, chats and push subscriptions carry a `profile`, and the preferences record of a profile is keyed by its id. A request
+names its profile with the `X-Tef-Profile` header (`packages/core/src/profiles.ts`); without one it is `owner`'s, the
+profile every record had before, so a client that sends none goes on as it was. The API rules scope by the header; a
+create takes its profile from the request and an update never moves a record (`server/pb_hooks/profiles.pb.js`). The
+hooks bypass the rules, so each scopes by hand (`lib/profiles.js` `of`; the crons loop `all`). A note's path stays unique
+across the server, since its photos are keyed by it; only `agent/…` repeats, once per profile.
+
+- Agent: every route reads the header (`?profile=` on Talk's socket) and works on a `Server` with that `profile`; the
+  semantic index is one per profile (`semantic-<id>.sqlite`, the owner's `semantic.sqlite`), and reminders run for each.
+- Web: `web/src/lib/profile.ts` holds the profile the page is on (localStorage), sends it on every request, and keeps
+  each profile's local copy, query cache, preferences and dock under its own names (`own`). Switching reloads the page,
+  and every other tab with it. `components/profile-gate.tsx` mounts the app only once a profile is chosen and, when it
+  is locked, its PIN was given in this tab (sessionStorage). Every screen shows the profile in its top-right corner
+  (`components/profile-menu.tsx`: switch, lock, log out to the picker, manage); Settings → Profiles. A profile's face is its picture (a 256 px
+  JPEG data URL in the record, cut and shrunk in the browser by `lib/picture.ts` `face`) or its initials in a note colour.
+  Switching or locking drops a curtain with the face it goes to (`profile-gate.tsx` `Curtain`) before the page reloads.
+- The PIN is an app lock (SECURITY.md): `POST /api/tefnotes/profiles/{id}/unlock` checks it, and so does a change to
+  a locked profile (`current`); nothing else asks for it.
+
 ## The write contract
 
 Every write to a note or task carries the `rev` it was based on, and so does one to the preferences record (`prefs`, whose `data`

@@ -32,17 +32,17 @@ export type PrefsRemote = {
 const RECORDS = "collections/prefs/records";
 const RETRIES = 4;
 
-/** The owner's preferences record over `s`. */
-export function prefsRemote(s: RecordTransport): PrefsRemote {
+/** A profile's preferences record over `s`: the one keyed by its id (`key`; the owner's, PREFS_KEY, by default). */
+export function prefsRemote(s: RecordTransport, key = PREFS_KEY): PrefsRemote {
   const stored = (r: any): StoredPrefs => ({ rec: String(r.id), rev: typeof r.rev === "number" ? r.rev : 0, prefs: prefsOf(r.data) });
   return {
     async get() {
-      const j = await s.request(`${RECORDS}?filter=${encodeURIComponent(`key = ${lit(PREFS_KEY)}`)}&perPage=1&skipTotal=1`);
+      const j = await s.request(`${RECORDS}?filter=${encodeURIComponent(`key = ${lit(key)}`)}&perPage=1&skipTotal=1`);
       return j.items.length ? stored(j.items[0]) : null;
     },
     async save(base, prefs) {
       if (base) return stored(await s.request(`${RECORDS}/${base.rec}`, { method: "PATCH", body: { data: prefs, rev: base.rev } }));
-      try { return stored(await s.request(RECORDS, { method: "POST", body: { key: PREFS_KEY, data: prefs } })); } catch (e) {
+      try { return stored(await s.request(RECORDS, { method: "POST", body: { key, data: prefs } })); } catch (e) {
         // `key` is unique: a 400 here is another device having made the record first
         if (s.answer(e)?.status === 400) throw new Conflict("The preferences record exists already.");
         throw e;

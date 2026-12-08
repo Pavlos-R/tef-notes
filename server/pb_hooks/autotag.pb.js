@@ -44,9 +44,8 @@ cronAdd("autotag", "* * * * *", () => {
   if (!key || $app.store().get("autotag-running")) return;     // a run still going when the next minute starts
   const lib = require(`${__hooks}/lib/autotag.js`), core = require(`${__hooks}/lib/core.js`), images = require(`${__hooks}/lib/images.js`), records = require(`${__hooks}/lib/records.js`);
 
-  const defs = lib.load($app);
-  if (!defs.length) return;
-  const hash = lib.defsHash(defs);
+  // Each profile in turn, with its own tags and what it taught them (lib/autotag.js load): set by the loop below
+  let owner = "", defs = [], hash = "";
 
   const names = (rec, field) => require(`${__hooks}/lib/rows.js`).names(rec.getString(field));
   const log = (msg, ...kv) => $app.logger().warn(`autotag: ${msg}`, ...kv);
@@ -112,7 +111,7 @@ cronAdd("autotag", "* * * * *", () => {
   /** One run over one collection: up to BATCH records whose `tagged` isn't their current state. */
   const evaluate = ({ coll, noun, sql, subject }) => {
     const rows = arrayOf(new DynamicModel({ id: "" }));
-    $app.db().newQuery(sql).bind({ hash, now: Date.now(), cap: lib.FAIL_CAP, n: lib.BATCH }).all(rows);
+    $app.db().newQuery(sql).bind({ owner, hash, now: Date.now(), cap: lib.FAIL_CAP, n: lib.BATCH }).all(rows);
     let done = 0, added = 0, failures = 0;
     /** The record's failure in the state it was read at `rev`, kept by a guarded UPDATE: no rev bump, no new `updated`. */
     const fail = (rec, rev) => {
@@ -185,7 +184,13 @@ cronAdd("autotag", "* * * * *", () => {
 
   $app.store().set("autotag-running", true);
   try {
-    evaluate(NOTES);
+    for (owner of require(`${__hooks}/lib/profiles.js`).all($app)) {
+      defs = lib.load($app, owner);
+      if (!defs.length) continue;
+      hash = lib.defsHash(defs);
+      evaluate(NOTES);
+      if (state.down) break;
+    }
   } finally {
     $app.store().set("autotag-running", false);
   }
@@ -197,7 +202,7 @@ routerAdd("POST", "/api/tefnotes/tags/guess", (e) => require(`${__hooks}/lib/htt
   if (!input) return e.json(400, { error: "Send { title, notes? } as strings." });
   const key = keys.read("typesafe");
   if (!key) return e.json(503, { error: "The server has no TypeSafe key." });
-  const defs = lib.load(e.app);
+  const defs = lib.load(e.app, require(`${__hooks}/lib/profiles.js`).of(e));
   if (!defs.length || !input.title) return e.json(200, { tags: [] });
 
   const ps = [];

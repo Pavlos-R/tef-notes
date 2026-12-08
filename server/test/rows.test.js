@@ -26,11 +26,13 @@ describe("noteTags", () => {
     let sql = "";
     globalThis.DynamicModel = class { constructor(f) { Object.assign(this, f); } };
     globalThis.arrayOf = (m) => { const a = []; a.model = m; return a; };
-    const app = { db: () => ({ newQuery: (q) => ({ all: (out) => {
+    let bound = null;
+    const app = { db: () => ({ newQuery: (q) => ({ bind: (b) => { bound = b; return { all: (out) => {
       sql = q;
       out.push({ id: "n1", path: "notes/a.md", title: "A", tags: '["home","x"]', autotagged: '["x"]', updated: "2026-11-01 10:00:00.000Z" });
-    } }) }) };
-    expect(lib.noteTags(app)).toEqual([{ id: "n1", path: "notes/a.md", title: "A", tags: ["home", "x"], autotagged: ["x"], updated: "2026-11-01 10:00:00.000Z" }]);
-    expect(sql).toContain("WHERE path LIKE 'notes/%'");
+    } }; } }) }) };
+    expect(lib.noteTags(app, "owner")).toEqual([{ id: "n1", path: "notes/a.md", title: "A", tags: ["home", "x"], autotagged: ["x"], updated: "2026-11-01 10:00:00.000Z" }]);
+    expect(sql).toContain("WHERE path LIKE 'notes/%' AND profile = {:owner}");
+    expect(bound).toEqual({ owner: "owner" });
   });
 });
