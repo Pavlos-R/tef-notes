@@ -1,14 +1,13 @@
 // Which profile this browser is on (core/profiles.ts), read once when the page loads: every request names it (services/api.ts,
 // the assistant's transport, Talk's socket, the realtime feed), and this browser keeps each profile's local copy, query cache,
-// preferences and dock apart (`own`). Switching writes it and reloads the page, and every other tab follows: nothing opened
-// under one profile is left running under another.
+// preferences and dock apart (`own`). Switching writes it and reloads the page (lib/profile-leave.ts), and every other tab
+// follows: nothing opened under one profile is left running under another. No UI here: the local copy loads this module.
 //
-// A locked profile opens in a tab once its PIN is given (components/profile-gate.tsx), until the tab closes or `lock`. It is a
-// lock on the app, not on the data: what this browser keeps of a profile stays in its storage, and the server answers anyone
-// who names the profile (SECURITY.md).
+// A locked profile opens in a tab once its PIN is given (components/profile-gate.tsx), until the tab closes or it is locked. It
+// is a lock on the app, not on the data: what this browser keeps of a profile stays in its storage, and the server answers
+// anyone who names the profile (SECURITY.md).
 import { COLORS, type Color } from "@/core/notes";
 import { isProfileId, OWNER_PROFILE, type Profile } from "@/core/profiles";
-import { calm } from "@/hooks/media";
 import { STORAGE } from "./storage-keys";
 
 /** This tab's opened profile (sessionStorage: it goes with the tab). */
@@ -22,8 +21,8 @@ const put = (s: () => Storage, k: string, v: string | null) => {
 const stored = get(() => localStorage, STORAGE.profile);
 /** The profile this page is on. */
 export const PROFILE = stored && isProfileId(stored) ? stored : OWNER_PROFILE;
-/** Whether one was ever chosen in this browser (a server with several profiles asks first). */
-export const CHOSEN = stored !== null;
+/** Whether this page counts as chosen: one was chosen in this browser, or the page has shown the app (`settled`). */
+let chosen = stored !== null;
 
 /** A storage name as this profile's own: the owner's as before profiles, another's with `@<id>` after it. */
 export const own = <K extends string>(name: K): K | `${K}@${string}` => (PROFILE === OWNER_PROFILE ? name : `${name}@${PROFILE}`);
@@ -52,54 +51,39 @@ export const toneOf = (p: Profile): Color =>
   (COLORS as readonly string[]).includes(p.color) ? (p.color as Color) : TONES[[...p.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % TONES.length];
 
 /** What the page shows: the app, the picker, or the PIN pad of this page's profile. `list`: the profiles (null: not known). */
-export function gate(list: Profile[] | null, opened: boolean, chosen = CHOSEN, profile = PROFILE): "app" | "pick" | "pin" {
+export function gate(list: Profile[] | null, opened: boolean, isChosen = chosen, profile = PROFILE): "app" | "pick" | "pin" {
   if (!list) return "app";                                   // a server never reached from here: nothing here to lock
   const me = list.find((p) => p.id === profile);
-  if (!me || (!chosen && list.length > 1)) return "pick";
+  if (!me || (!isChosen && list.length > 1)) return "pick";
   return me.locked && !opened ? "pin" : "app";
 }
 
+/** The server's list is in (or out of reach) and the page shows `shows`. Once that is the app, the page counts as chosen, so
+ *  a profile added in Settings never sends it to the picker; nothing is written, so a later load of a browser that never
+ *  chose still asks once the server has several. */
+export function settled(shows: ReturnType<typeof gate>) {
+  if (shows === "app") chosen = true;
+}
+
+let open = get(() => sessionStorage, OPENED) === PROFILE;
+const openers = new Set<() => void>();
 /** Whether this tab has opened this page's profile. */
-export const opened = () => get(() => sessionStorage, OPENED) === PROFILE;
-
-/** Where the page is going while its curtain falls (components/profile-gate.tsx `Curtain`): onto profile `to` ("switch"),
- *  back to its PIN pad ("lock"), or out of it to the picker ("out"). Null while it stays. */
-export type Leaving = { to: string; how: "switch" | "lock" | "out" } | null;
-let leaving: Leaving = null;
-const leavers = new Set<() => void>();
-export const leavingNow = () => leaving;
-export const watchLeaving = (f: () => void) => { leavers.add(f); return () => void leavers.delete(f); };
-/** The curtain's fall before the page reloads under it. */
-export const CURTAIN_MS = 520;
-function leave(to: Leaving, then: () => void) {
-  if (!to || calm()) return then();
-  leaving = to;
-  for (const f of leavers) f();
-  setTimeout(then, CURTAIN_MS);
+export const opened = () => open;
+/** Calls `f` when this tab opens its profile (useSyncExternalStore's shape). */
+export const watchOpened = (f: () => void) => { openers.add(f); return () => void openers.delete(f); };
+/** This tab's profile opened (its PIN was given, or set here), without a reload: the gate shows the app. Call it before
+ *  keeping a list that locks the profile, so no frame shows the pad. */
+export function markOpened() {
+  put(() => sessionStorage, OPENED, PROFILE);
+  open = true;
+  for (const f of openers) f();
 }
 
-/** Onto profile `id` (opened in this tab when its PIN was just given), every tab of the app with it; `curtain`: behind the
- *  curtain (the picker plays its own way out). */
-export function switchTo(id: string, open: boolean, curtain = true) {
-  put(() => localStorage, STORAGE.profile, id);
-  put(() => sessionStorage, OPENED, open ? id : null);
-  leave(curtain ? { to: id, how: "switch" } : null, () => location.reload());
-}
-
-/** This tab's profile opened (its PIN was given), without a reload: the gate shows the app. */
-export const markOpened = () => put(() => sessionStorage, OPENED, PROFILE);
-
-/** Back to the lock: this tab forgets it opened the profile. */
-export function lock() {
-  put(() => sessionStorage, OPENED, null);
-  leave({ to: PROFILE, how: "lock" }, () => location.reload());
-}
-
-/** Out of this profile, PIN or not: this browser forgets which one it is on and every tab opens on the picker. */
-export function logOut() {
-  put(() => localStorage, STORAGE.profile, null);
-  put(() => sessionStorage, OPENED, null);
-  leave({ to: PROFILE, how: "out" }, () => location.reload());
+/** What the next load reads: this tab's opened profile and, unless left out, this browser's (null: none chosen, the
+ *  picker). Only for a page about to reload (lib/profile-leave.ts): nothing on this one follows it. */
+export function remember(opened: string | null, profile?: string | null) {
+  if (profile !== undefined) put(() => localStorage, STORAGE.profile, profile);
+  put(() => sessionStorage, OPENED, opened);
 }
 
 // Another tab switched profile or logged out: this one follows, so no tab writes one profile's edits under another's name

@@ -169,8 +169,6 @@ export function Shell() {
 
                 {/* What a route change crossfades (`data-vt="page"`, index.css): the rail, the app bar, the tabs and the dock stay put */}
                 <div data-vt="page" className="flex min-h-0 flex-1"><Outlet /></div>
-                {/* From `lg` no bar runs across the page: the profile sits in its corner */}
-                {focus ? null : <ProfileMenu className="absolute top-3 right-4 z-10 max-lg:hidden" />}
               </motion.div>
             </div>
             {note ? <NoteLayer id={note} reach={bar} /> : null}

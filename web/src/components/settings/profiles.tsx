@@ -1,4 +1,5 @@
-// Settings → Profiles: this profile's face (a picture or a colour), its name and PIN, locking it now, the server's other profiles to switch to, and a new one.
+// Settings → Profiles: this profile's face (a picture or a colour), its name and PIN, the server's other profiles, and a new one.
+// Switching and locking are the profile menu's (profile-menu.tsx).
 // A PIN locks the profile in this app, not its data (lib/profile.ts, SECURITY.md). Every change to a locked profile names its PIN.
 import { spring, useTempoTransition } from "@animate-ui/react/utils/motion";
 import { Check, ImagePlus, KeyRound, Lock, Pencil, Plus, Trash2 } from "lucide-react";
@@ -13,7 +14,7 @@ import { COLORS } from "@/core/notes";
 import { isPin, profiles, type Profile } from "@/core/profiles";
 import { face } from "@/lib/picture";
 import { cn } from "@/lib/utils";
-import { keepProfiles, knownProfiles, lock, markOpened, PROFILE, switchTo, toneOf } from "@/lib/profile";
+import { keepProfiles, knownProfiles, markOpened, PROFILE, toneOf } from "@/lib/profile";
 import { message } from "@/services/api";
 import { recordTransport } from "@/services/records";
 
@@ -32,9 +33,7 @@ export function Profiles() {
       {me ? <Mine key={me.name} me={me} onChange={changed} /> : null}
       <Group title="On this server" hint="Each profile has its own notes, tasks, tags, chats and settings.">
         {list.filter((p) => p.id !== PROFILE).map((p) => (
-          <Row key={p.id} lead={<ProfileAvatar profile={p} className="size-8 text-xs" />} title={p.name} detail={p.locked ? "Locked with a PIN" : undefined}>
-            <Button variant="outline" size="sm" className="rounded-full" onClick={() => switchTo(p.id, false)}>Switch</Button>
-          </Row>
+          <Row key={p.id} lead={<ProfileAvatar profile={p} className="size-8 text-xs" />} title={p.name} detail={p.locked ? "Locked with a PIN" : undefined} />
         ))}
         <Add onAdd={(p) => keep([...list, p])} />
       </Group>
@@ -42,7 +41,7 @@ export function Profiles() {
   );
 }
 
-/** This profile: its face, its name, its PIN, and locking it now. */
+/** This profile: its face, its name, its PIN. */
 function Mine({ me, onChange }: { me: Profile; onChange: (p: Profile) => void }) {
   const [name, setName] = useState(me.name), [pin, setPin] = useState(""), [current, setCurrent] = useState("");
   const change = (c: { name?: string; pin?: string; color?: string; picture?: string }, done: string) =>
@@ -65,11 +64,6 @@ function Mine({ me, onChange }: { me: Profile; onChange: (p: Profile) => void })
         <Button variant="outline" size="sm" className="rounded-full" disabled={!isPin(pin) || !asked} onClick={() => void change({ pin }, "PIN set")}>Set</Button>
         {me.locked ? <Button variant="ghost" size="sm" className="rounded-full" disabled={!asked} onClick={() => void change({ pin: "" }, "PIN removed")}>Remove</Button> : null}
       </Row>
-      {me.locked ? (
-        <Row icon={Lock} title="Lock now" detail="This tab asks for the PIN again.">
-          <Button variant="outline" size="sm" className="rounded-full" onClick={lock}>Lock</Button>
-        </Row>
-      ) : null}
     </Group>
   );
 }

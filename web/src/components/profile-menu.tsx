@@ -1,25 +1,43 @@
-// The profile this page is on, in the top-right corner of every screen (the phone's page header, the narrow app bar, the
-// wide page's corner): its face opens a menu to switch to another profile, lock this one, log out to the picker, or manage them in Settings.
+// The profile this page is on, one face at each width: the phone's page header, the narrow app bar (`md` to `lg`), the
+// desktop rail's foot (`rail`, folded or not). Its face opens a menu to switch to another profile, lock this one, log out to
+// the picker, or manage them in Settings: the one place to switch or lock.
 import { Link } from "@tanstack/react-router";
 import { Lock, LogOut, Users } from "lucide-react";
+import { motion } from "motion/react";
 import { ProfileAvatar } from "@/components/profile-avatar";
+import { RailLabel, RailPin } from "@/components/rail-label";
 import { useProfiles } from "@/hooks/profiles";
+import { useRailMove } from "@/hooks/rail";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { lock, logOut, PROFILE, switchTo } from "@/lib/profile";
+import { PROFILE } from "@/lib/profile";
+import { lock, logOut, switchTo } from "@/lib/profile-leave";
 import { cn } from "@/lib/utils";
 
-export function ProfileMenu({ className }: { className?: string }) {
-  const list = useProfiles();
+/** `rail`: the desktop rail's row (its face where the other rows have an icon, its name a label that folds away), the menu
+ *  opening upward beside it; without, a round face whose menu drops below it. */
+export function ProfileMenu({ className, rail }: { className?: string; rail?: { folded: boolean; order: number } }) {
+  const list = useProfiles(), move = useRailMove();
   const me = list?.find((p) => p.id === PROFILE);
   if (!me) return null;                                       // a server never reached from here: no profiles to show
   const others = list!.filter((p) => p.id !== PROFILE);
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger aria-label={`Profile: ${me.name}`} title={me.name}
-        className={cn("shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-brand", className)}>
-        <ProfileAvatar profile={me} className="size-8 text-xs" />
+      <DropdownMenuTrigger asChild>
+        {rail ? (
+          // The face is wider than the rows' icons: narrower padding and gap keep it centred when folded and the name in line
+          <motion.button layout transition={move} type="button" aria-label={`Profile: ${me.name}`} title={rail.folded ? me.name : undefined}
+            className={cn("flex h-8 w-full items-center gap-1.5 overflow-hidden rounded-lg px-1.5 text-left text-sm text-dim outline-none transition-colors hover:bg-muted hover:text-fg focus-visible:ring-2 focus-visible:ring-brand", className)}>
+            <RailPin><ProfileAvatar profile={me} className="size-6 text-[10px]" /></RailPin>
+            <RailLabel folded={rail.folded} order={rail.order} className={cn("flex-1", rail.folded ? "overflow-hidden" : "truncate")}>{me.name}</RailLabel>
+          </motion.button>
+        ) : (
+          <button type="button" aria-label={`Profile: ${me.name}`} title={me.name}
+            className={cn("shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-brand", className)}>
+            <ProfileAvatar profile={me} className="size-8 text-xs" />
+          </button>
+        )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
+      <DropdownMenuContent side={rail ? "top" : "bottom"} align={rail ? "start" : "end"} className="w-56">
         <DropdownMenuLabel className="flex items-center gap-2.5 py-2">
           <ProfileAvatar profile={me} className="size-9 text-sm" />
           <span className="min-w-0 truncate font-semibold text-fg">{me.name}</span>

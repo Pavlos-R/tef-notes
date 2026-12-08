@@ -1,5 +1,5 @@
 // The left rail: search, the task lists (Inbox to Logbook), Notes and Talk (Talk only where the server has it), those of them the owner shows (core/prefs.ts
-// `desktop.hidden`, set in Settings → Layout), and at the bottom the lens switcher and settings. Home has its
+// `desktop.hidden`, set in Settings → Layout), and at the bottom the lens switcher, settings and, on the desktop's, the profile (profile-menu.tsx). Home has its
 // own button (hideable) and the logo leads there too. Its counts are those of the lens that is on. The assistant is its own button
 // at the corner (assistant/fab.tsx), and tags are Home's filter. It replaces the phone's tabs: every view is one click away. One
 // Highlight glides the view's background between the screens and Settings.
@@ -14,6 +14,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useState, type ReactElement, type ReactNode } from "react";
 import { Brand } from "@/components/brand";
 import { LensSwitcher } from "@/components/lens-switcher";
+import { ProfileMenu } from "@/components/profile-menu";
 import { RailLabel, RailPin } from "@/components/rail-label";
 import { RAIL_ICON } from "@/components/task-icons";
 import { Button } from "@/components/ui/button";
@@ -109,7 +110,9 @@ export function Rail({ onSearch, onPick, fold }: { onSearch: () => void; onPick?
         <div className="space-y-0.5 border-t border-line pt-3">
           <LensSwitcher folded={folded} order={2 + shown.length} />
           <Item icon={<Settings className="size-4" />} value="settings" label="Settings" active={is({ kind: "settings" })} onClick={() => go({ kind: "settings" })} folded={folded} order={3 + shown.length} />
-          {fold == null ? null : <Item icon={<FoldIcon folded={folded} />} label={folded ? "Expand sidebar" : "Collapse sidebar"} active={false} onClick={toggleRail} folded={folded} order={4 + shown.length} />}
+          {/* The desktop's profile; the sheet's rail opens from the app bar, which shows it already */}
+          {fold == null ? null : <ProfileMenu rail={{ folded, order: 4 + shown.length }} />}
+          {fold == null ? null : <Item icon={<FoldIcon folded={folded} />} label={folded ? "Expand sidebar" : "Collapse sidebar"} active={false} onClick={toggleRail} folded={folded} order={5 + shown.length} />}
         </div>
       </Highlight>
     </nav>

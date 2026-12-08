@@ -1,4 +1,5 @@
-// Before the app: which profile this browser is on, and that profile's PIN pad when it is locked (lib/profile.ts `gate`).
+// Before the app: which profile this browser is on, and that profile's PIN pad when it is locked (lib/profile.ts `gate`; once
+// the server's list is in and the app shows, `settled`: a profile added from inside the app never sends the page to the picker).
 // Nothing of the app mounts behind it, so no sync, feed or query of a locked profile starts before its PIN is given.
 // The list shows from what was last read here at once and is read again; a server never reached from here shows the app.
 //
@@ -17,7 +18,8 @@ import { useProfiles } from "@/hooks/profiles";
 import { calm } from "@/hooks/media";
 import { INSETS } from "@/hooks/shell";
 import { SPLASH_ID } from "@/lib/boot";
-import { CURTAIN_MS, gate, keepProfiles, leavingNow, markOpened, opened, PROFILE, switchTo, watchLeaving } from "@/lib/profile";
+import { gate, keepProfiles, markOpened, opened, PROFILE, settled, watchOpened } from "@/lib/profile";
+import { CURTAIN_MS, leavingNow, switchTo, watchLeaving } from "@/lib/profile-leave";
 import { cn } from "@/lib/utils";
 import { message } from "@/services/api";
 import { recordTransport } from "@/services/records";
@@ -27,13 +29,15 @@ const SCREEN = "fixed inset-0 z-[100] grid place-items-center overflow-y-auto bg
 export function ProfileGate({ children }: { children: ReactNode }) {
   const list = useProfiles();
   const [read, setRead] = useState(list !== null);       // without a list kept here, nothing shows until the server answers
-  const [open, setOpen] = useState(opened);
+  const [fresh, setFresh] = useState(false);              // the server's list is in, or out of reach
+  const open = useSyncExternalStore(watchOpened, opened);
   const [picking, setPicking] = useState(false);
   const lift = useTempoTransition(transition.overlay);
   useEffect(() => {
-    profiles(recordTransport).list().then(keepProfiles, () => {}).finally(() => setRead(true));
+    profiles(recordTransport).list().then(keepProfiles, () => {}).finally(() => { setRead(true); setFresh(true); });
   }, []);
   const shows = picking ? "pick" : gate(list, open);
+  useEffect(() => { if (fresh) settled(shows); }, [fresh, shows]);
   useEffect(() => { if (read && shows !== "app") document.getElementById(SPLASH_ID)?.remove(); }, [read, shows]);
   if (!read) return null;
   return (
@@ -45,7 +49,7 @@ export function ProfileGate({ children }: { children: ReactNode }) {
             <AnimatePresence mode="wait">
               {shows === "pick"
                 ? <Picker key="pick" list={list ?? []} />
-                : <Pad key="pin" me={list!.find((p) => p.id === PROFILE)!} onOpen={() => { markOpened(); setOpen(true); }} onOther={() => setPicking(true)} />}
+                : <Pad key="pin" me={list!.find((p) => p.id === PROFILE)!} onOpen={markOpened} onOther={() => setPicking(true)} />}
             </AnimatePresence>
           </motion.div>
         )}
@@ -140,7 +144,7 @@ function Pad({ me, onOpen, onOther }: { me: Profile; onOpen: () => void; onOther
 }
 
 /** Switching profile, locking this one or logging out of it, from inside the app: the ground falls over the page and the face it goes to
- *  pops in the middle while the page reloads under it (lib/profile.ts `leave`). */
+ *  pops in the middle while the page reloads under it (lib/profile-leave.ts). */
 function Curtain({ list }: { list: Profile[] }) {
   const leaving = useSyncExternalStore(watchLeaving, leavingNow);
   const pop = useTempoTransition(spring.pop), fade = useTempoTransition(transition.fade);
