@@ -60,7 +60,8 @@ Auto-tagging and web search are optional too.
 
 Run the server yourself. The web app, installed on your phone from Chrome, keeps an offline copy and merges edits when it
 reconnects. Export notes and their attachments as files with the CLI. When a release is out, Settings offers it, and with the opt-in updater one tap pulls it, snapshots `pb_data` and restarts
-the server. Notes and tasks remain usable without configuring an AI provider.
+the server. Notes and tasks remain usable without configuring an AI provider. Share one server with your household:
+each profile has its own notes, tasks, lenses, chats and settings, and a PIN if it wants one.
 
 ### Focus with lenses
 
@@ -71,7 +72,8 @@ A lens filters **notes and tasks together**. Give each one a name and choose the
 | Work | Notes and tasks tagged `work` |
 | Life | Notes and tasks tagged `home` or `travel` |
 
-Switch the lens to change your focus. A new note or task inherits the lens’s first tag.
+Switch the lens to change your focus. A new note or task inherits the lens’s first tag, and the assistant keeps to the
+lens too, with a memory of its own for each one.
 
 ## Demo
 
@@ -87,7 +89,8 @@ code and re-cut with each release.
 > [!IMPORTANT]
 > **TEF Notes is a personal app for a private network. There is no sign-in.** Anyone who can reach the server can
 > read, edit and delete its data. Keep its ports on loopback, use a private-network reverse proxy for your devices,
-> and never expose it to the public internet. Read the [security model](SECURITY.md) before deploying.
+> and never expose it to the public internet. Profiles keep a household's notes apart, not private: a PIN locks the
+> app, not the data. Read the [security model](SECURITY.md) before deploying.
 
 You need Docker with Compose. `docker compose up -d` pulls the published images (the server with the web app, and the
 agent) for amd64 and arm64; building from source, which is also how the

@@ -269,7 +269,7 @@ const FEATURES: Feature[] = [
     art: <Reader />,
   },
   {
-    title: "Set up once", text: "Theme, accent, tabs and the lens that is on follow you to every device.",
+    title: "Set up once", text: "Theme, accent, tabs and the lens that is on follow you to every device. Everyone in the house gets a profile of their own.",
     art: <Shared />,
   },
 ];
