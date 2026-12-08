@@ -82,8 +82,8 @@ describe("whose subscription this device holds", () => {
     expect(needsHandOver("abcde12345", "owner")).toBe(true);
     expect(needsHandOver(null, "owner")).toBe(true);
   });
-  it("has the worker name the kept profile, and none for a device that kept none", () => {
+  it("has the worker name the kept profile", () => {
     expect(handOverHeaders("abcde12345")).toEqual({ "content-type": "application/json", "X-Tef-Profile": "abcde12345" });
-    expect(handOverHeaders(null)).toEqual({ "content-type": "application/json" });
+    expect(handOverHeaders("owner")).toEqual({ "content-type": "application/json", "X-Tef-Profile": "owner" });
   });
 });

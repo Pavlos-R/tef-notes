@@ -1,7 +1,8 @@
 // Which profile this browser is on (core/profiles.ts), read once when the page loads: every request names it (services/api.ts,
 // the assistant's transport, Talk's socket, the realtime feed), and this browser keeps each profile's local copy, query cache,
 // preferences and dock apart (`own`). Switching writes it and reloads the page (lib/profile-leave.ts), and every other tab
-// follows: nothing opened under one profile is left running under another. No UI here: the local copy loads this module.
+// follows: nothing opened under one profile is left running under another. Locking the profile reloads its other tabs to the
+// PIN pad the same way, and a list of the server's profiles kept in one tab reaches the others. No UI here: the local copy loads this module.
 //
 // A locked profile opens in a tab once its PIN is given (components/profile-gate.tsx), until the tab closes or it is locked. It
 // is a lock on the app, not on the data: what this browser keeps of a profile stays in its storage, and the server answers
@@ -44,6 +45,14 @@ export function keepProfiles(list: Profile[]) {
   known = list;
   for (const f of watchers) f();
 }
+/** The kept list as another tab left it. */
+function takeProfiles() {
+  known = readProfiles();
+  for (const f of watchers) f();
+}
+
+/** What a profile is called to a screen reader, where its face is only a picture: its name, and that it asks for a PIN. */
+export const profileLabel = (p: Profile) => (p.locked ? `${p.name}, locked` : p.name);
 
 const TONES = COLORS.filter((c) => c !== "gray");
 /** The colour a profile wears (components/profile-avatar.tsx): its own, else one its id picks. */
@@ -79,6 +88,22 @@ export function markOpened() {
   for (const f of openers) f();
 }
 
+/** This profile's other tabs are told it is locked: each drops its opened mark and reloads to the PIN pad. The stamp is taken
+ *  off at once; only the storage event it raises matters, and that reaches the other tabs, never this one. */
+export function lockOthers() {
+  const key = own(STORAGE.locked);
+  put(() => localStorage, key, String(Date.now()));
+  put(() => localStorage, key, null);
+}
+
+/** What this browser remembers of profiles that are no longer in `list`: its chosen one and this tab's opened mark, when either
+ *  names one. Never this page's own (its profile is logged out of first: lib/profile-leave.ts). */
+export function forgetGone(list: readonly Profile[]) {
+  const gone = (id: string | null) => id !== null && id !== PROFILE && isProfileId(id) && !list.some((p) => p.id === id);
+  if (gone(get(() => localStorage, STORAGE.profile))) put(() => localStorage, STORAGE.profile, null);
+  if (gone(get(() => sessionStorage, OPENED))) put(() => sessionStorage, OPENED, null);
+}
+
 /** What the next load reads: this tab's opened profile and, unless left out, this browser's (null: none chosen, the
  *  picker). Only for a page about to reload (lib/profile-leave.ts): nothing on this one follows it. */
 export function remember(opened: string | null, profile?: string | null) {
@@ -86,5 +111,11 @@ export function remember(opened: string | null, profile?: string | null) {
   put(() => sessionStorage, OPENED, opened);
 }
 
-// Another tab switched profile or logged out: this one follows, so no tab writes one profile's edits under another's name
-addEventListener("storage", (e) => { const { key, newValue } = e as StorageEvent; if (key === STORAGE.profile && newValue !== PROFILE) location.reload(); });
+// Another tab switched profile or logged out: this one follows, so no tab writes one profile's edits under another's name.
+// Another tab kept the server's profiles: this one reads them. Another tab locked this profile: this one is locked too.
+addEventListener("storage", (e) => {
+  const { key, newValue } = e as StorageEvent;
+  if (key === STORAGE.profile && newValue !== PROFILE) location.reload();
+  else if (key === STORAGE.profiles) takeProfiles();
+  else if (key === own(STORAGE.locked) && newValue !== null) { remember(null); location.reload(); }
+});

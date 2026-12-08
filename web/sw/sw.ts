@@ -106,8 +106,10 @@ self.addEventListener("notificationclick", (e) => {
 });
 
 // The browser rotated or expired this device's subscription: take a new one with the same key and hand it to the server under the
-// profile the old one was handed over under (`readOwner`: the worker has no page to ask), so the reminders stay that profile's. The
-// server replaces nothing it knew by endpoint (the old record ends on its own: the push service answers it 404 or 410).
+// profile the old one was handed over under (`readOwner`: the worker has no page to ask), so the reminders stay that profile's. With
+// none kept (logged out of, or never handed over since profiles) the worker hands it to no one: the next page load hands it over
+// as its profile's (hooks/push.ts `useKeepReminders`). The server replaces nothing it knew by endpoint (the old record ends on its
+// own: the push service answers it 404 or 410).
 self.addEventListener("pushsubscriptionchange", (e) => e.waitUntil(resubscribe(e as PushSubscriptionChangeEvent)));
 
 async function resubscribe(e: PushSubscriptionChangeEvent): Promise<void> {
@@ -123,9 +125,9 @@ async function resubscribe(e: PushSubscriptionChangeEvent): Promise<void> {
     }
     sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
   }
-  const body = subscriptionOf({ ...sub.toJSON(), label: deviceLabel(self.navigator.userAgent) });
-  if (!body) return;
+  const owner = await readOwner(), body = subscriptionOf({ ...sub.toJSON(), label: deviceLabel(self.navigator.userAgent) });
+  if (!owner || !body) return;
   await fetch(new URL("/agent/push/subscribe", scope.origin), {
-    method: "POST", headers: handOverHeaders(await readOwner()), body: JSON.stringify(body),
+    method: "POST", headers: handOverHeaders(owner), body: JSON.stringify(body),
   });
 }

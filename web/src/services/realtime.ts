@@ -8,6 +8,8 @@
 // with no keepalive in between (apis/realtime.go: https://github.com/pocketbase/pocketbase/blob/v0.40.6/apis/realtime.go).
 // Such a close is not the server going away: the stream is reopened at once, quietly. Any other drop is reopened at once too
 // (a wifi change, the laptop waking), and is "unreachable" only when that reopen fails, then reopened on a growing delay.
+// The profiles are the one topic that is not this page's profile's: any change to them (and any reconnect, which may have missed
+// one) reads the list again (services/profiles.ts), so a profile added, renamed or deleted elsewhere shows without a reload.
 import { heardOf } from "@/core/record-protocol";
 import type { Heard } from "@/core/sync";
 import { PROFILE_HEADER } from "@/core/profiles";
@@ -15,6 +17,7 @@ import { note } from "@/lib/net";
 import { PROFILE } from "@/lib/profile";
 import type { Relayed, StreamHandlers } from "@/lib/tab-sync";
 import { api, message } from "./api";
+import { refreshProfiles } from "./profiles";
 
 /** PocketBase's own stream timeouts (see above), and the slack a close counts as one of them within. */
 export const IDLE = 5 * 60_000, MAX = 30 * 60_000, SLACK = 15_000;
@@ -36,6 +39,8 @@ const TOPICS = ["notes", "attachments", "tasks", "links", "chats", "prefs"] as c
 /** A topic as this page's profile's (lib/profile.ts): an EventSource sends no header of ours, so the subscription carries it,
  *  and PocketBase names each event by the whole topic. */
 const topic = (t: (typeof TOPICS)[number]) => `${t}?options=${encodeURIComponent(JSON.stringify({ headers: { [PROFILE_HEADER]: PROFILE } }))}`;
+/** The profiles' own topic: public, and the same for every profile, so it carries no header. */
+const PROFILES = "profiles";
 const RETRY = 1000, RETRY_MAX = 60_000, BRIEF = 10_000;
 
 /** Runs the feed until the returned stop: records to `heard`, `gap` when events may have been missed (and a full pull is due),
@@ -44,7 +49,7 @@ const RETRY = 1000, RETRY_MAX = 60_000, BRIEF = 10_000;
 export function watch({ heard, gap, feed, relay }: StreamHandlers): () => void {
   let es: EventSource | null = null, retry: ReturnType<typeof setTimeout> | undefined, wait = RETRY;
   /** This connection's open time and last event; whether its subscription, once made, follows a gap. */
-  let opened: number | null = null, last = 0, missed = true;
+  let opened: number | null = null, last = 0, missed = true, subscribed = false;
   const close = () => { clearTimeout(retry); es?.close(); es = null; };
   const later = () => { retry = setTimeout(connect, wait); wait = Math.min(wait * 2, RETRY_MAX); };
 
@@ -66,11 +71,16 @@ export function watch({ heard, gap, feed, relay }: StreamHandlers): () => void {
     mine.addEventListener("PB_CONNECT", (ev) => {
       heardFrom();
       const { clientId } = JSON.parse((ev as MessageEvent).data);
-      api.post("realtime", { clientId, subscriptions: TOPICS.map(topic) }).then(() => {
+      api.post("realtime", { clientId, subscriptions: [...TOPICS.map(topic), PROFILES] }).then(() => {
         if (es !== mine) return;
         wait = RETRY;
         feed(undefined);
-        if (missed) { missed = false; gap(); }
+        if (missed) {
+          missed = false;
+          gap();
+          if (subscribed) void refreshProfiles(true);     // not the first connect: the page has just read them
+          subscribed = true;
+        }
       }, (e: unknown) => {
         if (es !== mine) return;
         // Not subscribed: the stream tells nothing. Open a new one (a new client id) after a growing delay, and say why meanwhile
@@ -90,6 +100,7 @@ export function watch({ heard, gap, feed, relay }: StreamHandlers): () => void {
     const other = (e: (data: { record?: unknown }) => Relayed) => (ev: Event) => { heardFrom(); relay(e(JSON.parse((ev as MessageEvent).data))); };
     mine.addEventListener(topic("attachments"), other(() => ({ topic: "attachments" })));
     mine.addEventListener(topic("chats"), other(() => ({ topic: "chats" })));
+    mine.addEventListener(PROFILES, () => { heardFrom(); void refreshProfiles(true); });
     mine.addEventListener(topic("prefs"), (ev) => {
       heardFrom();
       const { action, record: r } = JSON.parse((ev as MessageEvent).data);

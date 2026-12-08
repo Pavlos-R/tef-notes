@@ -34,16 +34,25 @@ export function useShownLook() {
   return { theme, accent: lensAccent(lens, ownAccent), scheme: THEMES[theme].scheme };
 }
 
-/** Puts the look on the page: the `--tf-*` variables, `color-scheme`, the `dark` class tailwind's variant reads, and
- *  `data-scheme`, of the look in force (`useShownLook`).
- *  Mounted once, in root.tsx's `Look`. */
+/** Puts a look on the page: the `--tf-*` variables, `color-scheme`, the `dark` class tailwind's variant reads, and `data-scheme`. */
+function paint(theme: ThemeName, accent: AccentName, scheme: "dark" | "light") {
+  applyPageTheme(pageTheme(withAccent(THEMES[theme], accent)));
+  const root = document.documentElement;
+  root.classList.toggle("dark", scheme === "dark");
+  root.dataset.scheme = scheme;
+}
+
+/** Puts the look in force on the page (`useShownLook`: the active lens's where it has one). Mounted once, in root.tsx's `Look`,
+ *  inside the profile gate: the lens is read from the server, which a locked profile's PIN pad must not do. */
 export function useApplyAppearance() {
-  const { theme, accent: shown, scheme } = useShownLook();
+  const { theme, accent, scheme } = useShownLook();
   // Before paint: a stored light theme doesn't flash the dark default.
-  useLayoutEffect(() => {
-    applyPageTheme(pageTheme(withAccent(THEMES[theme], shown)));
-    const root = document.documentElement;
-    root.classList.toggle("dark", scheme === "dark");
-    root.dataset.scheme = scheme;
-  }, [theme, shown, scheme]);
+  useLayoutEffect(() => paint(theme, accent, scheme), [theme, accent, scheme]);
+}
+
+/** This profile's own look alone, from the copy of its preferences this browser keeps: no lens, nothing read from the server.
+ *  What the profile gate's picker and PIN pad are drawn in, until the app mounts and `useApplyAppearance` takes over. */
+export function useApplyOwnLook() {
+  const { theme, accent, scheme } = useAppearance();
+  useLayoutEffect(() => paint(theme, accent, scheme), [theme, accent, scheme]);
 }

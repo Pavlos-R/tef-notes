@@ -1,6 +1,7 @@
 // The profile this page is on, one face at each width: the phone's page header, the narrow app bar (`md` to `lg`), the
 // desktop rail's foot (`rail`, folded or not). Its face opens a menu to switch to another profile, lock this one, log out to
-// the picker, or manage them in Settings: the one place to switch or lock.
+// the picker, or manage them in Settings: the one place to switch or lock. Nothing shows while the server has one profile and
+// it has no PIN: there is no one to switch to and nothing to lock (a second is added in Settings → Profiles).
 import { Link } from "@tanstack/react-router";
 import { Lock, LogOut, Users } from "lucide-react";
 import { motion } from "motion/react";
@@ -9,7 +10,7 @@ import { RailLabel, RailPin } from "@/components/rail-label";
 import { useProfiles } from "@/hooks/profiles";
 import { useRailMove } from "@/hooks/rail";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { PROFILE } from "@/lib/profile";
+import { PROFILE, profileLabel } from "@/lib/profile";
 import { lock, logOut, switchTo } from "@/lib/profile-leave";
 import { cn } from "@/lib/utils";
 
@@ -18,8 +19,8 @@ import { cn } from "@/lib/utils";
 export function ProfileMenu({ className, rail }: { className?: string; rail?: { folded: boolean; order: number } }) {
   const list = useProfiles(), move = useRailMove();
   const me = list?.find((p) => p.id === PROFILE);
-  if (!me) return null;                                       // a server never reached from here: no profiles to show
-  const others = list!.filter((p) => p.id !== PROFILE);
+  const others = list?.filter((p) => p.id !== PROFILE) ?? [];
+  if (!me || (!others.length && !me.locked)) return null;      // a server never reached from here, or one profile alone and unlocked: nothing to do
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -44,7 +45,7 @@ export function ProfileMenu({ className, rail }: { className?: string; rail?: { 
         </DropdownMenuLabel>
         {others.length ? <DropdownMenuSeparator /> : null}
         {others.map((p) => (
-          <DropdownMenuItem key={p.id} onSelect={() => switchTo(p.id, false)}>
+          <DropdownMenuItem key={p.id} aria-label={profileLabel(p)} onSelect={() => switchTo(p.id, false)}>
             <ProfileAvatar profile={p} lock className="size-6 text-[10px]" /> <span className="truncate">{p.name}</span>
           </DropdownMenuItem>
         ))}

@@ -13,6 +13,9 @@ export const STORAGE = {
   prefs: "tefnotes.prefs",
   /** The assistant's dock: open or not, how wide, the chat it is on (hooks/dock.ts), per profile. */
   dock: "tefnotes.dock",
+  /** A stamp `lock()` writes (lib/profile-leave.ts) and takes off again, per profile: the storage event it raises tells the profile's
+   *  other tabs to drop their opened mark and reload to the PIN pad (lib/profile.ts). Never read. */
+  locked: "tefnotes.locked",
   /** The desktop rail: folded to its icons or not (hooks/rail.ts). */
   rail: "tefnotes.rail",
   /** Talk's small panel: how wide and tall the owner dragged it and where they moved it (lib/talk-panel.ts). */

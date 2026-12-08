@@ -4,7 +4,9 @@
 // notification (sw/sw.ts), and takes a new subscription to the server when the browser rotates it.
 // A browser has one subscription, so a device's reminders follow the profile it is on: the server keeps an endpoint under the
 // last profile that handed it over, and this browser remembers which that was (lib/push-owner.ts), so a page on another profile
-// hands it over once more, and the profile it came from stops getting reminders here.
+// hands it over once more, and the profile it came from stops getting reminders here. Switching or locking keeps them with the
+// person; logging out lets the server forget the device (`releaseReminders`) and keeps the browser's subscription, which the
+// next profile opened here takes over, so a device nobody is logged in on gets no one's reminders.
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { deviceLabel, needsHandOver, serverKeyOf, subscriptionOf } from "@/core/push";
@@ -39,10 +41,10 @@ export type PushState =
   | { kind: "on" };
 
 /** Mounted once by the app (root.tsx), inside the profile gate so only a profile the tab has opened takes the reminders. A
- *  subscription here that was last handed over under another profile (or whose profile was never kept: the first hand-over
- *  never arrived, or it predates profiles) is handed over under this one: this profile's reminders arrive here and the other's
- *  stop. Once per page load, and nothing is sent when the profile is the same. Best effort: offline or a full server leaves the
- *  subscription as it was, and the next load tries again. */
+ *  subscription here that was last handed over under another profile (or under none: the last one logged out, the first
+ *  hand-over never arrived, or it predates profiles) is handed over under this one: this profile's reminders arrive here and the
+ *  other's stop. Once per page load, and nothing is sent when the profile is the same. Best effort: offline or a full server
+ *  leaves the subscription as it was, and the next load tries again. */
 export function useKeepReminders() {
   useEffect(() => {
     if (!pushCapable()) return;
@@ -51,6 +53,18 @@ export function useKeepReminders() {
       if (sub && needsHandOver(await readOwner(), PROFILE)) await handOver(sub);
     })().catch(() => undefined);
   }, []);
+}
+
+/** Logging out: this device's reminders stop being this profile's. The server forgets the subscription and this browser forgets
+ *  whose it was, but the browser keeps it, for the next profile opened here to take over (`useKeepReminders`). Only when it is
+ *  this profile's that the browser holds: one another profile took over is not this one's to let go. Rejects when the server
+ *  can't be reached: the caller decides how long to wait. */
+export async function releaseReminders(): Promise<void> {
+  if (!pushCapable()) return;
+  const sub = await (await registration())?.pushManager.getSubscription();
+  if (!sub || (await readOwner()) !== PROFILE) return;
+  await svc.unsubscribe(sub.endpoint);
+  await forgetOwner();
 }
 
 export function usePush() {

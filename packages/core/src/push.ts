@@ -64,9 +64,8 @@ export const keptProfile = (v: unknown): string | null => (typeof v === "string"
 export const needsHandOver = (kept: string | null, profile: string): boolean => kept !== profile;
 
 /** The headers of a hand-over by the service worker, which has no page to name the profile: JSON, and the kept profile's name
- *  when there is one (none: the owner's, as before profiles). */
-export const handOverHeaders = (kept: string | null): Record<string, string> =>
-  kept ? { "content-type": "application/json", [PROFILE_HEADER]: kept } : { "content-type": "application/json" };
+ *  (with none kept the worker hands nothing over: web/sw/sw.ts). */
+export const handOverHeaders = (kept: string): Record<string, string> => ({ "content-type": "application/json", [PROFILE_HEADER]: kept });
 
 /** A path on the app's own origin (`/today?t=1`), not an absolute URL or a protocol-relative `//host`. */
 const isPath = (u: string) => u.startsWith("/") && !u.startsWith("//") && !u.startsWith("/\\");

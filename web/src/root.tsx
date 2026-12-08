@@ -16,7 +16,7 @@ import { queryClient, router } from "./router";
 // was last fetched (lib/persist.ts, lib/offline.ts). Written at most once a second, and at once when the page is hidden.
 addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") void persister.flush(); });
 
-/** Keeps the preferences in step with the server (hooks/prefs.ts) and paints the chosen look (and an active lens's colour) on the page; inside the query client, which the lenses need. */
+/** Keeps the preferences in step with the server (hooks/prefs.ts) and paints the chosen look (and an active lens's colour) on the page; inside the query client, which the lenses need, and inside the profile gate: both read the server, which a locked profile's PIN pad must not (the gate draws the picker and the pad in this profile's stored look itself). */
 function Look() {
   usePrefsSync();
   useApplyAppearance();
@@ -39,11 +39,10 @@ export function Root() {
         dehydrateOptions: { shouldDehydrateQuery: (q) => defaultShouldDehydrateQuery(q) && persistable(q.queryKey) },
       }}
     >
-      <Look />
       <AnimateUIProvider>
         <MotionConfig reducedMotion="user">
           <TooltipProvider delayDuration={400}>
-            <ProfileGate><Reminders /><RouterProvider router={router} /></ProfileGate>
+            <ProfileGate><Look /><Reminders /><RouterProvider router={router} /></ProfileGate>
           </TooltipProvider>
         </MotionConfig>
       </AnimateUIProvider>
