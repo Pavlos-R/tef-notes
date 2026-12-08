@@ -5,6 +5,10 @@
 //   POST   /agent/push/subscribe  PushSubscribeBody (a PushSubscription's toJSON() and a label) -> 204; the same endpoint again replaces it
 //   DELETE /agent/push/subscribe  { endpoint } -> 204; an unknown endpoint is done
 // A reminder arrives as a `push` event whose `event.data.json()` is a PushPayload (read it with `payloadOf`).
+// A request names its profile like any other (profiles.ts). A browser has one subscription, so an endpoint belongs to one profile,
+// the last that handed it over: the server drops any other profile's record of it, and so a device's reminders follow the profile
+// it is on. Which profile that is, the page and its service worker both need (`PUSH_OWNER`, `needsHandOver`, `handOverHeaders`).
+import { isProfileId, PROFILE_HEADER } from "./profiles";
 
 /** `GET /agent/push/key`: the VAPID public key, URL-safe base64, as `applicationServerKey` for `pushManager.subscribe`. */
 export type PushKey = { publicKey: string };
@@ -46,6 +50,23 @@ export function subscriptionOf(v: unknown): PushSubscribeBody | null {
   if (!endpoint || !/^[\w-]{20,200}$/.test(p256dh) || !/^[\w-]{8,100}$/.test(auth)) return null;
   return { endpoint, keys: { p256dh, auth }, label: str(b.label).trim().slice(0, PUSH_LABEL_MAX) };
 }
+
+/** Where this browser keeps which profile its subscription was last handed over under: one IndexedDB entry for the whole browser
+ *  (not per profile: there is one subscription), read by the page (web/src/hooks/push.ts) and its service worker (web/sw/sw.ts)
+ *  through web/src/lib/push-owner.ts. */
+export const PUSH_OWNER = { db: "tefnotes-push", store: "device", key: "profile" } as const;
+
+/** The profile read back from `PUSH_OWNER`; null for none (never handed over, or an entry that is no profile's id). */
+export const keptProfile = (v: unknown): string | null => (typeof v === "string" && isProfileId(v) ? v : null);
+
+/** Whether this device's subscription has to be handed over again for a page on `profile`: it was last handed over under another
+ *  (`kept`), or its profile was never kept. Not on a load where nothing changed. */
+export const needsHandOver = (kept: string | null, profile: string): boolean => kept !== profile;
+
+/** The headers of a hand-over by the service worker, which has no page to name the profile: JSON, and the kept profile's name
+ *  when there is one (none: the owner's, as before profiles). */
+export const handOverHeaders = (kept: string | null): Record<string, string> =>
+  kept ? { "content-type": "application/json", [PROFILE_HEADER]: kept } : { "content-type": "application/json" };
 
 /** A path on the app's own origin (`/today?t=1`), not an absolute URL or a protocol-relative `//host`. */
 const isPath = (u: string) => u.startsWith("/") && !u.startsWith("//") && !u.startsWith("/\\");

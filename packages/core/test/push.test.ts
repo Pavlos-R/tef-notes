@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { deviceLabel, endpointOf, payloadOf, serverKeyOf, subscriptionOf, taskUrl } from "../src/push";
+import { deviceLabel, endpointOf, handOverHeaders, keptProfile, needsHandOver, payloadOf, serverKeyOf, subscriptionOf, taskUrl } from "../src/push";
 
 const keys = { p256dh: "BL7ELU24fJTAlH5Kyl8N6BDCac8u8li_U5PIwG963MOvdYs9s7LSzj8x_7v7RFdLZ9Eap50PiiyF5K0TDAis7t0", auth: "juarI8x__VnHvsOgfeAPHg" };
 const endpoint = "https://fcm.googleapis.com/fcm/send/d61c5u920dw:APA91bEmnw8";
@@ -66,5 +66,24 @@ describe("deviceLabel", () => {
     expect(deviceLabel("Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0")).toBe("Firefox on Linux");
     expect(deviceLabel("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0")).toBe("Edge on Windows");
     expect(deviceLabel("")).toBe("Browser");
+  });
+});
+
+describe("whose subscription this device holds", () => {
+  it("reads only a profile's id back", () => {
+    expect(keptProfile("owner")).toBe("owner");
+    expect(keptProfile("abcde12345")).toBe("abcde12345");
+    for (const bad of ["", "Not An Id", "ab", 5, null, undefined, {}]) expect(keptProfile(bad)).toBeNull();
+  });
+  it("hands over again after a switch or when none was kept, and not on a load where nothing changed", () => {
+    expect(needsHandOver("owner", "owner")).toBe(false);
+    expect(needsHandOver("abcde12345", "abcde12345")).toBe(false);
+    expect(needsHandOver("owner", "abcde12345")).toBe(true);
+    expect(needsHandOver("abcde12345", "owner")).toBe(true);
+    expect(needsHandOver(null, "owner")).toBe(true);
+  });
+  it("has the worker name the kept profile, and none for a device that kept none", () => {
+    expect(handOverHeaders("abcde12345")).toEqual({ "content-type": "application/json", "X-Tef-Profile": "abcde12345" });
+    expect(handOverHeaders(null)).toEqual({ "content-type": "application/json" });
   });
 });

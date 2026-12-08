@@ -17,6 +17,7 @@ import { watch } from "@/services/realtime";
 import * as todo from "@/services/todo";
 import { clearLocal, flushLocal, keep, local, onWrite, readLocal, storeError } from "./local";
 import { getNet } from "./net";
+import { own } from "./profile";
 import { createTabs, type Channel, type Lock, type Message } from "./tab-sync";
 
 // ---- the server, as the engine asks of it
@@ -41,8 +42,9 @@ export const LOCAL_QUERY = { networkMode: "always", staleTime: Infinity, retry: 
 
 // ---- the tabs
 
-/** The lock whose holder leads, and the channel the tabs talk over. */
-const NAME = "tefnotes-sync";
+/** The lock whose holder leads, and the channel the tabs talk over: this profile's own, as its local copy is (lib/local.ts), so a
+ *  tab on another profile never follows this one's leader or mirrors its rows. */
+const NAME = own("tefnotes-sync");
 
 const lock: Lock = ({ steal, signal }, granted) =>
   navigator.locks.request(NAME, steal ? { steal: true } : { signal }, () => { granted(); return new Promise<never>(() => {}); });

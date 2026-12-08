@@ -25,6 +25,7 @@ import { useNotes } from "@/hooks/notes";
 import { useNow } from "@/hooks/now";
 import { useToday } from "@/hooks/todo";
 import { noteLink, useNav } from "@/lib/nav";
+import { here } from "@/lib/server";
 import { message } from "@/services/api";
 import { cn } from "@/lib/utils";
 import { Cards, LiveNote, LiveTask, Shell } from "./cards";
@@ -195,7 +196,7 @@ function QuoteView({ w }: { w: QuoteWidget }) {
 
 function LinkView({ w }: { w: LinkWidget }) {
   const p = w.preview, [broken, setBroken] = useState(false);
-  const src = previewPictureUrl({ url: location.origin }, p, "sharp") ?? (/^https?:\/\//i.test(p.image) ? p.image : "");
+  const src = previewPictureUrl(here, p, "sharp") ?? (/^https?:\/\//i.test(p.image) ? p.image : "");
   const host = hostOf(p.url) ?? p.url;
   return (
     <a href={p.url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${p.title || host}`}

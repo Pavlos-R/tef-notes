@@ -7,6 +7,7 @@ import { ProfileGate } from "@/components/profile-gate";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useApplyAppearance } from "@/hooks/appearance";
 import { usePrefsSync } from "@/hooks/prefs";
+import { useKeepReminders } from "@/hooks/push";
 import { persister } from "@/lib/offline";
 import { buster, MAX_AGE, persistable } from "@/lib/persist";
 import { queryClient, router } from "./router";
@@ -19,6 +20,12 @@ addEventListener("visibilitychange", () => { if (document.visibilityState === "h
 function Look() {
   usePrefsSync();
   useApplyAppearance();
+  return null;
+}
+
+/** Keeps this device's reminders the profile's it is on (hooks/push.ts); mounted inside the gate. */
+function Reminders() {
+  useKeepReminders();
   return null;
 }
 
@@ -36,7 +43,7 @@ export function Root() {
       <AnimateUIProvider>
         <MotionConfig reducedMotion="user">
           <TooltipProvider delayDuration={400}>
-            <ProfileGate><RouterProvider router={router} /></ProfileGate>
+            <ProfileGate><Reminders /><RouterProvider router={router} /></ProfileGate>
           </TooltipProvider>
         </MotionConfig>
       </AnimateUIProvider>

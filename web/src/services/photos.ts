@@ -3,12 +3,13 @@
 import type { Photo } from "@/core/photos";
 import { attachments } from "@/core/record-protocol";
 import { photoUrl } from "@/core/server-urls";
+import { here } from "@/lib/server";
 import { directTransport } from "./records";
 
 export const list = (note: string) => attachments.list(directTransport, note);
 /** Every note's at once: what the list draws its thumbnails from. */
 export const all = () => attachments.list(directTransport);
-export const url = (p: Photo) => photoUrl({ url: location.origin }, p);
+export const url = (p: Photo) => photoUrl(here, p);
 /** Conflict: the note has one by that name already. */
 export const upload = (note: string, name: string, file: Blob) => attachments.upload(directTransport, note, name, file);
 /** A record gone, already gone being done: a drawing is replaced by deleting its files and uploading them again (an attachment

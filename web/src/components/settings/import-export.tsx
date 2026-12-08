@@ -10,6 +10,7 @@ import { useNotes } from "@/hooks/notes";
 import { downloadZip } from "@/lib/export";
 import { importNotes, type ImportTally, type Source } from "@/core/client/import";
 import { folderSource, zipSource } from "@/lib/import";
+import { here } from "@/lib/server";
 import { localDay } from "@/core/days";
 import { message } from "@/services/api";
 
@@ -22,7 +23,6 @@ export function ImportExport() {
   const [src, setSrc] = useState<{ name: string; source: Source; seen: ImportTally } | null>(null);
   const [update, setUpdate] = useState(false);
   const [busy, setBusy] = useState(false);
-  const here = { url: location.origin };
   const download = async () => {
     if (!data) return;
     setExporting(true);

@@ -4,10 +4,11 @@
 // And the share target: Android's Share sheet POSTs to /share (the manifest's `share_target`, packages/core/vite.ts). The
 // worker reads that form once, stashes it (core/share-stash.ts) and redirects to the page, which takes it from the stash.
 // And task reminders: the server's push (core/push.ts) becomes a notification, whose tap opens the task.
-import { deviceLabel, payloadOf, serverKeyOf, subscriptionOf } from "@/core/push";
+import { deviceLabel, handOverHeaders, payloadOf, serverKeyOf, subscriptionOf } from "@/core/push";
 import { stashPost } from "@/core/share-stash";
 import { SHARE_CACHE, SHARE_PATH } from "@/core/share-target";
 import { GRAMMARS } from "../src/lib/grammar-chunks";
+import { readOwner } from "../src/lib/push-owner";
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute, type PrecacheEntry } from "workbox-precaching";
 import { CacheableResponsePlugin } from "workbox-cacheable-response";
 import { ExpirationPlugin } from "workbox-expiration";
@@ -104,8 +105,9 @@ self.addEventListener("notificationclick", (e) => {
   e.waitUntil(show(sameOrigin(e.notification.data?.url)));
 });
 
-// The browser rotated or expired this device's subscription: take a new one with the same key and hand it to the server, which
-// replaces nothing it knew by endpoint (the old record ends on its own: the push service answers it 404 or 410).
+// The browser rotated or expired this device's subscription: take a new one with the same key and hand it to the server under the
+// profile the old one was handed over under (`readOwner`: the worker has no page to ask), so the reminders stay that profile's. The
+// server replaces nothing it knew by endpoint (the old record ends on its own: the push service answers it 404 or 410).
 self.addEventListener("pushsubscriptionchange", (e) => e.waitUntil(resubscribe(e as PushSubscriptionChangeEvent)));
 
 async function resubscribe(e: PushSubscriptionChangeEvent): Promise<void> {
@@ -124,6 +126,6 @@ async function resubscribe(e: PushSubscriptionChangeEvent): Promise<void> {
   const body = subscriptionOf({ ...sub.toJSON(), label: deviceLabel(self.navigator.userAgent) });
   if (!body) return;
   await fetch(new URL("/agent/push/subscribe", scope.origin), {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    method: "POST", headers: handOverHeaders(await readOwner()), body: JSON.stringify(body),
   });
 }

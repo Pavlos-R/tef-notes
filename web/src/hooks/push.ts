@@ -2,13 +2,26 @@
 // route), the permission, and this device's subscription. `enable` asks for the permission, subscribes with the server's key
 // and hands the subscription over; `disable` takes it off the server and then the browser. The service worker shows the
 // notification (sw/sw.ts), and takes a new subscription to the server when the browser rotates it.
-import { useEffect, useRef } from "react";
+// A browser has one subscription, so a device's reminders follow the profile it is on: the server keeps an endpoint under the
+// last profile that handed it over, and this browser remembers which that was (lib/push-owner.ts), so a page on another profile
+// hands it over once more, and the profile it came from stops getting reminders here.
+import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { deviceLabel, serverKeyOf, subscriptionOf } from "@/core/push";
+import { deviceLabel, needsHandOver, serverKeyOf, subscriptionOf } from "@/core/push";
+import { forgetOwner, keepOwner, readOwner } from "@/lib/push-owner";
+import { PROFILE } from "@/lib/profile";
 import * as svc from "@/services/push";
 
 /** The server's body for a browser subscription; null when the browser gave one the server can't use. */
 const bodyOf = (sub: PushSubscription) => subscriptionOf({ ...sub.toJSON(), label: deviceLabel(navigator.userAgent) });
+
+/** `sub` handed to the server as this page's profile's, and remembered as so: the one way a subscription becomes this profile's. */
+async function handOver(sub: PushSubscription): Promise<void> {
+  const body = bodyOf(sub);
+  if (!body) throw new Error("The browser gave a subscription the server can't use.");
+  await svc.subscribe(body);
+  await keepOwner(PROFILE);
+}
 
 const KEY = ["push-key"] as const, DEVICE = ["push-device"] as const;
 
@@ -25,6 +38,21 @@ export type PushState =
   | { kind: "off" }
   | { kind: "on" };
 
+/** Mounted once by the app (root.tsx), inside the profile gate so only a profile the tab has opened takes the reminders. A
+ *  subscription here that was last handed over under another profile (or whose profile was never kept: the first hand-over
+ *  never arrived, or it predates profiles) is handed over under this one: this profile's reminders arrive here and the other's
+ *  stop. Once per page load, and nothing is sent when the profile is the same. Best effort: offline or a full server leaves the
+ *  subscription as it was, and the next load tries again. */
+export function useKeepReminders() {
+  useEffect(() => {
+    if (!pushCapable()) return;
+    void (async () => {
+      const sub = await (await registration())?.pushManager.getSubscription();
+      if (sub && needsHandOver(await readOwner(), PROFILE)) await handOver(sub);
+    })().catch(() => undefined);
+  }, []);
+}
+
 export function usePush() {
   const qc = useQueryClient();
   const capable = pushCapable();
@@ -33,19 +61,6 @@ export function usePush() {
     queryKey: DEVICE, enabled: capable,
     queryFn: async () => ({ worker: !!(await registration()), subscribed: !!(await (await registration())?.pushManager.getSubscription()) }),
   });
-  // A subscription that exists here may not exist on the server (its record was lost or removed, or the first hand-over never
-  // arrived): once per mount, hand it over again, which replaces by endpoint and so changes nothing when it is known. Best
-  // effort: offline or a full server leaves the toggle as the browser has it, and the next visit tries again.
-  const resynced = useRef(false);
-  const subscribed = device.data?.subscribed;
-  useEffect(() => {
-    if (!subscribed || resynced.current) return;
-    resynced.current = true;
-    void (async () => {
-      const sub = await (await registration())?.pushManager.getSubscription(), body = sub && bodyOf(sub);
-      if (body) await svc.subscribe(body);
-    })().catch(() => undefined);
-  }, [subscribed]);
   const done = () => qc.invalidateQueries({ queryKey: DEVICE });
 
   const enable = useMutation({
@@ -55,10 +70,8 @@ export function usePush() {
       if (!bytes || !reg) throw new Error("Reminders aren't available here.");
       if ((await Notification.requestPermission()) !== "granted") throw new Error("Notifications are blocked for this app: allow them in the browser's site settings.");
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
-      const body = bodyOf(sub);
       try {
-        if (!body) throw new Error("The browser gave a subscription the server can't use.");
-        await svc.subscribe(body);
+        await handOver(sub);
       } catch (e) {
         await sub.unsubscribe();                         // never half on: a subscription the server doesn't know sends nothing
         throw e;
@@ -73,6 +86,7 @@ export function usePush() {
       if (!sub) return;
       await svc.unsubscribe(sub.endpoint);               // the server first: if it can't be reached, the toggle stays on
       await sub.unsubscribe();
+      await forgetOwner();
     },
     onSettled: done,
   });

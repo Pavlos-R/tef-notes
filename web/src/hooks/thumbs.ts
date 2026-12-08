@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { picturesOf } from "@/core/notes";
 import type { Photo } from "@/core/photos";
 import { pdfThumbUrl, photoThumbUrl, previewPictureUrl, type ThumbSize } from "@/core/server-urls";
+import { here } from "@/lib/server";
 import * as photos from "@/services/photos";
 import { ALL_PHOTOS } from "./photos";
 import { useLinkPreview } from "./previews";
@@ -40,8 +41,6 @@ const indexed = (all: Photo[]) => {
  *  drawing whole (`drawing`, on its own white ground, which a dark theme turns dark as Excalidraw does). */
 export type Source = { key: string; at: (size: ThumbSize) => string; fit: "cover" | "page" | "drawing" };
 
-const here = () => ({ url: location.origin });
-
 /** `[ref for the row, its pictures (none until near the screen), how many more it has than those]`. */
 export function useNotePictures<T extends Element>(noteId: string, body: string) {
   const [ref, seen] = useSeen<T>(noteId);
@@ -52,11 +51,11 @@ export function useNotePictures<T extends Element>(noteId: string, body: string)
   const preview = useLinkPreview(link, seen);
   const sources = useMemo<Source[]>(() => {
     if (!seen) return [];
-    if (link) return preview?.picture ? [{ key: preview.picture, at: (z) => previewPictureUrl(here(), preview, z)!, fit: "cover" }] : [];
+    if (link) return preview?.picture ? [{ key: preview.picture, at: (z) => previewPictureUrl(here, preview, z)!, fit: "cover" }] : [];
     return (found && "pictures" in found ? found.pictures : []).flatMap((p): Source[] => {
-      if ("pdf" in p) return [{ key: `pdf:${p.pdf}`, at: (z) => pdfThumbUrl(here(), noteId, p.pdf, z), fit: "page" }];
+      if ("pdf" in p) return [{ key: `pdf:${p.pdf}`, at: (z) => pdfThumbUrl(here, noteId, p.pdf, z), fit: "page" }];
       const photo = all?.get(`${noteId}/${p.image}`);
-      return photo ? [{ key: photo.file, at: (z) => photoThumbUrl(here(), photo, z), fit: p.drawing ? "drawing" : "cover" }] : [];
+      return photo ? [{ key: photo.file, at: (z) => photoThumbUrl(here, photo, z), fit: p.drawing ? "drawing" : "cover" }] : [];
     });
   }, [seen, link, preview, found, all, noteId]);
   return [ref, sources, found && "more" in found ? found.more : 0] as const;

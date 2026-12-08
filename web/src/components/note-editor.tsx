@@ -16,6 +16,7 @@ import { pdfThumbUrl } from "@/core/server-urls";
 import { createEditor, isCodeLink, isDrawingLink, type Editor } from "@/editor";
 import { useResolveImage } from "@/hooks/photos";
 import { codeHead } from "@/lib/code-files";
+import { here } from "@/lib/server";
 import { previewQuery } from "@/hooks/previews";
 import { summarize } from "@/services/summary";
 
@@ -59,8 +60,8 @@ export function NoteEditor({ noteId, markdown, onChange, onFiles, onNote, onDraw
     const ed = createEditor(host.current!, {
       markdown: opened.current,
       resolveImage: (src) => resolveRef.current(src),
-      pdfPage: (href) => { const a = attachmentLink(href); return a ? pdfThumbUrl({ url: location.origin }, a.noteId, a.name, "sharp") : null; },
-      pdfPages: async (href) => { const a = attachmentLink(href); return a ? pdfPages({ url: location.origin }, a.noteId, a.name) : null; },
+      pdfPage: (href) => { const a = attachmentLink(href); return a ? pdfThumbUrl(here, a.noteId, a.name, "sharp") : null; },
+      pdfPages: async (href) => { const a = attachmentLink(href); return a ? pdfPages(here, a.noteId, a.name) : null; },
       codeHead: async (href) => { const a = attachmentLink(href), url = resolveRef.current(href); return a && url ? codeHead(url, a.name) : null; },
       onChange: (md) => { sent.current = md; props.current.onChange(md); },
       onFiles: (files) => props.current.onFiles(files),
