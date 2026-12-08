@@ -5,6 +5,8 @@ version is one semver number for the whole repository, set by the git tag (see [
 
 ## Unreleased
 
+## 0.17.0 - 2026-12-08
+
 ### Added
 
 - Profiles: several people in one household can share one server, each with their own notes, tasks, tags, lenses,
@@ -23,6 +25,17 @@ version is one semver number for the whole repository, set by the git tag (see [
   kept of that profile, and a page still on it goes back to the choice of profiles.
 - Logging out of a profile stops its reminders on that device until a profile is opened there again.
 - Server updates and Fish Audio's spending show on the owner's profile only, and two profiles can't share a name.
+- The assistant switches the lens when asked ("switch to Personal", "show everything"), and every device follows.
+- Each lens has its own assistant memory beside the shared one, read whenever the lens is on and edited in Settings → Agent.
+- A note's tags can be dragged into a new order inside the note.
+- When notes are grouped by tag, a tag's saved description shows under its heading.
+
+### Changed
+
+- A note takes its colour from its tags: the first coloured one in its order, or the lens's tag while a lens is on. The
+  colour a note had of its own is gone.
+- With a lens on, the assistant sees and changes only that lens's notes, tasks and tags, and a new one gets the lens's tag
+  only when it carries none of the lens's tags already.
 
 ## 0.16.0 - 2026-12-04
 
