@@ -1,6 +1,6 @@
 # Architecture
 
-<!-- reviewed: 2026-12-04 -->
+<!-- reviewed: 2026-12-08 -->
 
 How TEF Notes fits together: the pieces, the note format, the write contract, tasks, links, and the server's jobs. For setup see
 [README.md](README.md) and the module READMEs.
@@ -181,13 +181,22 @@ create takes its profile from the request and an update never moves a record (`s
 hooks bypass the rules, so each scopes by hand (`lib/profiles.js` `of`; the crons loop `all`). A note's path stays unique
 across the server, since its photos are keyed by it; only `agent/…` repeats, once per profile.
 
-- Agent: every route reads the header (`?profile=` on Talk's socket) and works on a `Server` with that `profile`; the
-  semantic index is one per profile (`semantic-<id>.sqlite`, the owner's `semantic.sqlite`), and reminders run for each.
+- Agent: every route reads the header (`?profile=` on Talk's socket) and works on a `Server` with that `profile`, only for
+  a profile that exists (`server/agent/src/profile-scope.ts`: an id it doesn't know reads the profiles again, then is
+  answered 404, so a made-up one leaves nothing behind); the semantic index is one per profile (`semantic-<id>.sqlite`,
+  the owner's `semantic.sqlite`), and reminders and indexing run for each, one profile's failure leaving the others'.
+- Push: an endpoint is one browser's, so it belongs to one profile, the last that handed it over: a create under one
+  drops every other profile's record of it (`lib/profiles.js` `takeEndpoint`), and the browser remembers whose it is
+  (`packages/core/src/push.ts` `PUSH_OWNER`). A device's reminders follow the profile it is on: a page opened on another
+  hands it over again (`web/src/hooks/push.ts` `useKeepReminders`), and the service worker renews it under the same one.
 - Web: `web/src/lib/profile.ts` holds the profile the page is on (localStorage), sends it on every request, and keeps
-  each profile's local copy, query cache, preferences and dock under its own names (`own`). Switching reloads the page,
-  and every other tab with it. `components/profile-gate.tsx` mounts the app only once a profile is chosen and, when it
-  is locked, its PIN was given in this tab (sessionStorage). Every screen shows the profile in its top-right corner
-  (`components/profile-menu.tsx`: switch, lock, log out to the picker, manage); Settings → Profiles. A profile's face is its picture (a 256 px
+  each profile's local copy (and the lock and channel its tabs share), query cache, preferences and dock under its own
+  names (`own`). Switching reloads the page, and every other tab with it (`lib/profile-leave.ts`). `components/profile-gate.tsx` mounts the app only once a profile is chosen and, when it
+  is locked, its PIN was given in this tab (sessionStorage); a page that has shown the app counts as chosen until it
+  reloads, so adding a profile never sends it to the picker. The profile has one face at each width: the phone's page
+  header, the narrow app bar from `md`, the rail's foot from `lg` (`components/profile-menu.tsx`: switch, lock, log out to
+  the picker, manage; the only place to switch or lock). Settings → Profiles changes this profile's face, name and PIN and
+  adds one. A profile's face is its picture (a 256 px
   JPEG data URL in the record, cut and shrunk in the browser by `lib/picture.ts` `face`) or its initials in a note colour.
   Switching or locking drops a curtain with the face it goes to (`profile-gate.tsx` `Curtain`) before the page reloads.
 - The PIN is an app lock (SECURITY.md): `POST /api/tefnotes/profiles/{id}/unlock` checks it, and so does a change to

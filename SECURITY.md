@@ -1,6 +1,6 @@
 # Security
 
-<!-- reviewed: 2026-11-21 -->
+<!-- reviewed: 2026-12-08 -->
 
 ## The model: no sign-in, a private network
 
@@ -73,7 +73,8 @@ anyone on the network can read or write any profile by naming it. A profile's fo
 only: the server checks it (salted SHA-256 in a hidden field, five wrong ones then a wait that doubles up to 15 minutes)
 before the app opens the profile or changes its name, PIN, picture or colour, but nothing else asks for it. What a browser kept of a
 profile for offline use (IndexedDB, localStorage) stays readable to anyone at that browser. Photos, files attached to
-chats and link previews are shared by every profile, found by an id that is hard to guess.
+chats and link previews are shared by every profile, found by an id that is hard to guess. A browser's push subscription
+belongs to the last profile opened on it, so a shared device shows that profile's reminders and no one else's.
 
 ## Reporting a vulnerability
 
