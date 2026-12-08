@@ -1,7 +1,7 @@
 // Which tasks ring now, and one scan over fake ports: sent once, to every subscription, not before the time, not long after it.
 import { describe, expect, it } from "bun:test";
 import { newTask, type Task } from "@/core/todo";
-import { dueKey, dueReminders, payloadFor, pbPorts, scan, type Candidate, type Ports } from "../src/reminders";
+import { dueKey, dueReminders, payloadFor, pbPorts, scan, trackProfiles, type Candidate, type Ports } from "../src/reminders";
 import type { Outcome, Sub, Vapid } from "../src/push";
 
 const at = (h: number, m = 0) => new Date(2026, 10, 8, h, m).getTime();
@@ -181,5 +181,16 @@ describe("the claim over PocketBase", () => {
       expect(await c.ports.claim("t1@2026-11-08T08:00")).toBe(false);
       expect(c.rows.size).toBe(1);
     } finally { c.stop(); }
+  });
+});
+
+describe("trackProfiles", () => {
+  it("drops the state of a profile no longer listed, keeps the others', and starts a new one empty", () => {
+    const kept = new Set(["k"]);
+    const armed = new Map([["abcde1", kept], ["abcde2", new Set(["gone"])]]);
+    trackProfiles(armed, ["abcde1", "abcde3"]);
+    expect([...armed.keys()].sort()).toEqual(["abcde1", "abcde3"]);
+    expect(armed.get("abcde1")).toBe(kept);
+    expect(armed.get("abcde3")?.size).toBe(0);
   });
 });

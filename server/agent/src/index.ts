@@ -22,7 +22,7 @@ import { versionOf } from "@/core/release";
 import { search } from "./search";
 import { steerRoute } from "./steer";
 import { talkRoute, talkSocket, talkVoicesRoute, type Fish } from "./talk";
-import { semantic } from "./semantic";
+import { forgetIndexesExcept, semantic } from "./semantic";
 import { chatTitleRoute, titleRoute } from "./title";
 import { transcribe } from "./transcribe";
 import { fishUsageRoute } from "./fish-usage";
@@ -32,7 +32,7 @@ import type { Server } from "@/core/server-urls";
 
 const server: Server = { url: process.env.TEF_NOTES_PB ?? "http://127.0.0.1:8097" };
 /** The server as the profile a request names (profile-scope.ts): one that doesn't exist throws NoSuchProfile, answered 404 below. */
-const as = profileScope(server, async () => (await profiles(pb.transport(server)).list()).map((p) => p.id));
+const { as, sync: knownProfiles } = profileScope(server, async () => (await profiles(pb.transport(server)).list()).map((p) => p.id));
 const fish: Fish = { speak: connectFishVoice, hear: connectFishEar(), voices: fishVoices, fallback: fallbackVoice };
 const port = Number(process.env.PORT ?? 8098);
 const release = releases({ running: versionOf(process.env.TEF_NOTES_IMAGE_VERSION), updater: process.env.TEF_NOTES_UPDATER ?? "http://updater:8099", fetch, now: Date.now });
@@ -81,11 +81,14 @@ Bun.serve({
 });
 
 /** Keeps search by meaning warm: the model loaded and every profile's notes embedded before anyone searches (a search
- *  also catches up on its own). */
+ *  also catches up on its own). The listing of the profiles it takes is also how a deleted profile is let go: no longer
+ *  served (profile-scope.ts) and its index dropped (semantic.ts); a listing that failed changes neither. */
 const WARM = 10 * 60_000;
 const warm = async () => {
   let all: Profile[];
   try { all = await profiles(pb.transport(server)).list(); } catch (e) { console.error(`agent: listing the profiles to index failed: ${(e as Error).message}`); return; }
+  knownProfiles(all.map((p) => p.id));
+  try { await forgetIndexesExcept(all.map((p) => p.id)); } catch (e) { console.error(`agent: dropping a deleted profile's index failed: ${(e as Error).message}`); }
   for (const { id } of all) {                // one profile's failure leaves the others indexed
     try {
       const mine = { ...server, profile: id }, n = await new NoteService(mine).list();

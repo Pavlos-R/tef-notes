@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it } from "bun:test";
-import { chunks, Semantic } from "../src/semantic";
+import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chunks, forgetIndexesExcept, Semantic } from "../src/semantic";
 import type { Meta } from "../src/application/notes";
 import { fakeEmbed } from "./embed";
 
@@ -90,5 +93,37 @@ describe("Semantic over PDFs", () => {
     expect(await s.near([a], "dentist", 5, [doc("notes/a.md", "r1/scan.pdf", "scan.pdf", "")])).toEqual([]);
     const r = await s.near([a], "dentist", 5, [doc("notes/a.md", "r1/scan.pdf#1", "scan.pdf", "dentist invoice")]);
     expect(r.map((n) => n.path)).toEqual(["notes/a.md"]);
+  });
+});
+
+describe("forgetIndexesExcept", () => {
+  const dir = () => mkdtempSync(join(tmpdir(), "semantic-forget-"));
+
+  it("removes the index files of profiles not listed, keeping the listed ones' and the owner's", async () => {
+    const d = dir();
+    const files = ["semantic.sqlite", "semantic-abcde1.sqlite", "semantic-abcde2.sqlite", "semantic-abcde2.sqlite-wal", "semantic-abcde2.sqlite-shm", "semantic-owner.sqlite"];
+    for (const f of files) writeFileSync(join(d, f), "x");
+    await forgetIndexesExcept(["abcde1"], d);
+    expect(readdirSync(d).sort()).toEqual(["semantic-abcde1.sqlite", "semantic-owner.sqlite", "semantic.sqlite"]);   // nothing named for the owner is ever removed
+  });
+  it("touches only files named like a profile's index, and no well-formed name outside the id's pattern", async () => {
+    const d = dir();
+    const others = ["models", "notes.sqlite", "semantic-.sqlite", "semantic-abc.sqlite", "semantic-ABCDE1.sqlite", "semantic-abcde1.sqlite.bak", "semantic-abcde1-old.sqlite", "other-abcde1.sqlite", "semantic-abcdefghijklmnop.sqlite"];
+    for (const f of others) writeFileSync(join(d, f), "x");
+    await forgetIndexesExcept([], d);
+    expect(readdirSync(d).sort()).toEqual([...others].sort());
+  });
+  it("is no trouble when the data directory doesn't exist", async () => {
+    await forgetIndexesExcept([], join(dir(), "none"));
+  });
+  it("a closed index waits for a sync in progress, and its file can then be removed", async () => {
+    const d = dir(), file = join(d, "semantic-abcde1.sqlite");
+    const s = new Semantic(fakeEmbed, file);
+    const syncing = s.sync([note("notes/a.md", "Service", "Toyota oil change")]);
+    await s.close();
+    await syncing;
+    expect(existsSync(file)).toBe(true);
+    await forgetIndexesExcept([], d);
+    expect(existsSync(file)).toBe(false);
   });
 });

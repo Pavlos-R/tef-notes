@@ -7,10 +7,10 @@
 // A PDF is someone else's text (pdfs.ts), so a match inside one hands back no snippet of it: only its name, and
 // read_attachment, which taints.
 import { Database } from "bun:sqlite";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { parseNote } from "@/core/notes";
-import { OWNER_PROFILE } from "@/core/profiles";
+import { isProfileId, OWNER_PROFILE } from "@/core/profiles";
 import type { Meta } from "./application/notes";
 
 /** MIT, 8M active parameters, 100+ languages, mean-pooled 384-dim vectors (its 1_Pooling config). */
@@ -117,6 +117,12 @@ export class Semantic {
     }
   }
 
+  /** Closes the file once a sync in progress has finished; the index is not used after. */
+  async close(): Promise<void> {
+    await this.lock;
+    this.db.close();
+  }
+
   private forget(path: string) {
     this.mem.delete(path);
     this.db.run("DELETE FROM chunks WHERE path = ?", [path]);
@@ -152,6 +158,9 @@ export class Semantic {
 let shared: Semantic | undefined, embed: Embed | undefined;
 const indexes = new Map<string, Semantic>();
 
+const dataDir = () => process.env.TEF_NOTES_DATA ?? "./data";
+const fileOf = (profile: string) => (profile === OWNER_PROFILE ? "semantic.sqlite" : `semantic-${profile}.sqlite`);
+
 /** A profile's index (the owner's by default; `profile` a checked id, core/profiles.ts isProfileId), over the one model,
  *  cached in TEF_NOTES_DATA (default ./data): the owner's in semantic.sqlite, as before profiles, another's in
  *  semantic-<id>.sqlite. */
@@ -159,13 +168,32 @@ export function semantic(profile = OWNER_PROFILE): Semantic {
   if (shared) return shared;
   let s = indexes.get(profile);
   if (!s) {
-    const dir = process.env.TEF_NOTES_DATA ?? "./data";
+    const dir = dataDir();
     mkdirSync(dir, { recursive: true });
     embed ??= modelEmbed(dir);
-    s = new Semantic(embed, join(dir, profile === OWNER_PROFILE ? "semantic.sqlite" : `semantic-${profile}.sqlite`));
+    s = new Semantic(embed, join(dir, fileOf(profile)));
     indexes.set(profile, s);
   }
   return s;
+}
+
+/** A deleted profile's index is dropped: given every profile's id from a listing that succeeded (never a failed one), each
+ *  open index of another id is closed and forgotten, and its file in `dir` is removed, with any stray file of an id not
+ *  listed. Only a file named exactly like a profile's (`semantic-<id>.sqlite`, and sqlite's side files), whose id is well
+ *  formed and not the owner's, is ever touched. */
+export async function forgetIndexesExcept(live: readonly string[], dir = dataDir()): Promise<void> {
+  const keep = new Set([OWNER_PROFILE, ...live]);
+  for (const [id, s] of indexes) {
+    if (keep.has(id)) continue;
+    indexes.delete(id);
+    await s.close();
+  }
+  let names: string[];
+  try { names = readdirSync(dir); } catch { return; }          // no data directory yet: nothing was ever indexed
+  for (const name of names) {
+    const id = /^semantic-([a-z0-9]+)\.sqlite(?:-wal|-shm|-journal)?$/.exec(name)?.[1];
+    if (id && isProfileId(id) && !keep.has(id)) rmSync(join(dir, name), { force: true });
+  }
 }
 
 /** Tests: one index, every profile's, over a stand-in model, in memory. */

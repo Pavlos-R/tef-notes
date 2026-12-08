@@ -161,6 +161,12 @@ export async function prune(server: Server, now: number): Promise<void> {
   for (const r of j.items) await pb.call(server, `${SENT}/${r.id}`, { method: "DELETE" });
 }
 
+/** `armed` kept to the profiles listed: a deleted one's is dropped, a new one starts empty. */
+export function trackProfiles(armed: Map<string, Set<string>>, ids: readonly string[]): void {
+  for (const id of armed.keys()) if (!ids.includes(id)) armed.delete(id);
+  for (const id of ids) if (!armed.has(id)) armed.set(id, new Set());
+}
+
 /** Scans every minute (and once now), and prunes hourly. A failed scan is logged and the next one tries again. */
 export function startReminders(server: Server): void {
   void vapid().then((v) => { if (v && !process.env.TZ) console.error("agent: TZ is not set: reminders are read in the container's zone (UTC), which must be the owner's; set TZ in .env"); });
@@ -170,9 +176,10 @@ export function startReminders(server: Server): void {
     if (running) return;
     const now = Date.now();
     running = (async () => {
-      for (const { id } of await profiles(pb.transport(server)).list()) {
-        if (!armed.has(id)) armed.set(id, new Set());
-        try { await scan(pbPorts({ ...server, profile: id }), now, armed.get(id)); }   // one profile's failure leaves the others' reminders ringing
+      const ids = (await profiles(pb.transport(server)).list()).map((p) => p.id);
+      trackProfiles(armed, ids);
+      for (const id of ids) {
+        try { await scan(pbPorts({ ...server, profile: id }), now, armed.get(id)); }   // one profile's failure (a deleted one's, mid-scan, too) leaves the others' reminders ringing
         catch (e) { console.error(`agent: reminders for ${id} failed: ${(e as Error).message}`); }
       }
       if (now - last >= 3_600_000) { await prune(server, now); last = now; }
