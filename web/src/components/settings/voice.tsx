@@ -1,9 +1,12 @@
-// Settings → Voice: dictation; Talk: the voice it speaks in, how fast, and what it thinks with; and what Fish Audio has cost.
+// Settings → Voice: dictation; Talk: the voice it speaks in, how fast, and what it thinks with; and, on the owner's profile, what Fish Audio
+// has cost (one account pays for every profile's use).
 import { useQuery } from "@tanstack/react-query";
 import { AudioWaveform, CalendarDays, CalendarRange, Cpu, CreditCard, Gift, Mic, Wallet } from "lucide-react";
 import { useState } from "react";
+import { OWNER_PROFILE } from "@/core/profiles";
 import { periodStarts, type FishSpend } from "@/core/fish-usage";
 import { TALK_MODEL_LABEL, TALK_MODELS, type TalkModel } from "@/core/talk";
+import { PROFILE } from "@/lib/profile";
 import { clock, money } from "@/lib/talk";
 import { fishUsage } from "@/services/talk";
 import { ModelMenu } from "@/components/assistant/model-menu";
@@ -24,7 +27,7 @@ export function Voice() {
         <Row icon={Mic} title="Try it" detail={heard || "Tap the mic and say something."}><MicButton onText={setHeard} /></Row>
       </Group>
       <TalkVoice />
-      <Spending />
+      {PROFILE === OWNER_PROFILE ? <Spending /> : null}
     </Page>
   );
 }

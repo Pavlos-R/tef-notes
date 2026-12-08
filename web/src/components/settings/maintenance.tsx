@@ -1,4 +1,5 @@
-// Settings → Maintenance: the server and the sync, the offline copy this browser keeps, the app's version and updating the server.
+// Settings → Maintenance: the server and the sync, the offline copy this browser keeps, the app's version and, on the owner's
+// profile, updating the server (one server runs every profile, so only its owner may restart it).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AppWindow, HardDrive, Loader2, Radio, RefreshCw, Server, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -8,12 +9,14 @@ import { ServerUpdate } from "@/components/settings/server-update";
 import { Conflicts, Refused } from "@/components/sync-conflicts";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { OWNER_PROFILE } from "@/core/profiles";
 import { useOnline } from "@/hooks/online";
 import { syncNow, useSyncStatus } from "@/hooks/sync";
 import { useTasks } from "@/hooks/todo";
 import { useNotes } from "@/hooks/notes";
 import { clearOffline, keptFiles } from "@/lib/offline";
 import { builtAt } from "@/lib/persist";
+import { PROFILE } from "@/lib/profile";
 import { appVersion, forceUpdate } from "@/lib/update";
 import { message } from "@/services/api";
 
@@ -87,7 +90,7 @@ function Versions() {
       <Row icon={AppWindow} title={<>App <span className="ml-1 font-normal tabular-nums text-dim">{appVersion()}</span></>} detail={`Built ${builtAt().toLocaleString()}`}>
         <Button variant="outline" size="sm" className="rounded-full" disabled={!online || busy} onClick={reload}>{busy ? <Loader2 className="animate-spin" /> : <RefreshCw />} Reload</Button>
       </Row>
-      <ServerUpdate />
+      {PROFILE === OWNER_PROFILE ? <ServerUpdate /> : null}
     </Group>
   );
 }
