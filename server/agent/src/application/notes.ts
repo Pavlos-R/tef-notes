@@ -130,17 +130,20 @@ export class NoteService {
   }
 
   /** A new note at a free path, under a record id made once: a path taken meanwhile moves the note aside to the next free one
-   *  (the id is unused until a create lands), and a create whose answer was lost is sent again under the same id, so it lands once. */
+   *  (the id is unused until a create lands), and a create whose answer was lost is sent again under the same id, so it lands once.
+   *  Paths are unique across the server but the listing is this profile's: a path another profile holds is only learnt from the
+   *  refusal, so each refused path is remembered (`taken`) and the next try starts past it. */
   async create(title: string, text: (path: string) => string, taint: boolean): Promise<NoteSaved> {
-    const rec = recordId();
+    const rec = recordId(), taken = new Set<string>();
     for (let i = 0; i < TRIES; i++) {
-      const path = newNotePath(title, Date.now(), new Set((await this.all()).keys())), body = text(path);
+      const path = newNotePath(title, Date.now(), new Set([...(await this.all()).keys(), ...taken])), body = text(path);
       try {
         const r = await pb.create(this.server, rec, path, body, taint ? { tainted: true } : {});
         this.rows = undefined;
         return { saved: r.path, rev: r.rev, text: body };
       } catch (e) {
         if (!(e instanceof Conflict)) throw e;
+        taken.add(path);
         this.rows = undefined;
       }
     }

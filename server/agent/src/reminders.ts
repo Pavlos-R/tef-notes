@@ -172,7 +172,8 @@ export function startReminders(server: Server): void {
     running = (async () => {
       for (const { id } of await profiles(pb.transport(server)).list()) {
         if (!armed.has(id)) armed.set(id, new Set());
-        await scan(pbPorts({ ...server, profile: id }), now, armed.get(id));
+        try { await scan(pbPorts({ ...server, profile: id }), now, armed.get(id)); }   // one profile's failure leaves the others' reminders ringing
+        catch (e) { console.error(`agent: reminders for ${id} failed: ${(e as Error).message}`); }
       }
       if (now - last >= 3_600_000) { await prune(server, now); last = now; }
     })().catch((e) => console.error(`agent: reminders failed: ${(e as Error).message}`)).finally(() => { running = undefined; });

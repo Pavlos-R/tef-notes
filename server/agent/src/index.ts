@@ -13,6 +13,7 @@ import { allPdfs, pagesRoute, readScans, thumbRoute } from "./pdfs";
 import { mapRoute, placeRoute, suggestRoute } from "./places";
 import { NoteService } from "./application/notes";
 import { keyRoute, subscribeRoute, unsubscribeRoute } from "./push";
+import { NoSuchProfile, profileScope } from "./profile-scope";
 import { own } from "./request-guard";
 import { startReminders } from "./reminders";
 import { reader } from "./reader";
@@ -25,17 +26,13 @@ import { semantic } from "./semantic";
 import { chatTitleRoute, titleRoute } from "./title";
 import { transcribe } from "./transcribe";
 import { fishUsageRoute } from "./fish-usage";
-import { isProfileId, PROFILE_HEADER, profiles } from "@/core/profiles";
+import { profiles, type Profile } from "@/core/profiles";
 import * as pb from "@/core/client/pocketbase";
 import type { Server } from "@/core/server-urls";
 
 const server: Server = { url: process.env.TEF_NOTES_PB ?? "http://127.0.0.1:8097" };
-/** The server as the profile a request names (@/core/profiles): its header, or `?profile=` where a browser can send no
- *  header (Talk's WebSocket); the owner's without one. What it reads and writes is that profile's. */
-const as = (req: Request): Server => {
-  const p = req.headers.get(PROFILE_HEADER) ?? new URL(req.url).searchParams.get("profile");
-  return p && isProfileId(p) ? { ...server, profile: p } : server;
-};
+/** The server as the profile a request names (profile-scope.ts): one that doesn't exist throws NoSuchProfile, answered 404 below. */
+const as = profileScope(server, async () => (await profiles(pb.transport(server)).list()).map((p) => p.id));
 const fish: Fish = { speak: connectFishVoice, hear: connectFishEar(), voices: fishVoices, fallback: fallbackVoice };
 const port = Number(process.env.PORT ?? 8098);
 const release = releases({ running: versionOf(process.env.TEF_NOTES_IMAGE_VERSION), updater: process.env.TEF_NOTES_UPDATER ?? "http://updater:8099", fetch, now: Date.now });
@@ -45,11 +42,11 @@ Bun.serve({
   hostname: process.env.HOST ?? "127.0.0.1",
   idleTimeout: 255,                          // a reply can think for a while between chunks; keep-alives come every 15 s
   routes: {
-    "/agent/chat": { POST: own("json", (req) => chat(req, as(req))) },
+    "/agent/chat": { POST: own("json", async (req) => chat(req, await as(req))) },
     "/agent/chat/:id/steer": { POST: own("json", (req) => steerRoute(req, req.params.id)) },
-    "/agent/chat/:id/title": { POST: own("none", (req) => chatTitleRoute(as(req), req.params.id)) },
-    "/agent/find": { POST: own("json", (req) => find(req, as(req))) },
-    "/agent/search": { GET: (req) => search(req, as(req)) },
+    "/agent/chat/:id/title": { POST: own("none", async (req) => chatTitleRoute(await as(req), req.params.id)) },
+    "/agent/find": { POST: own("json", async (req) => find(req, await as(req))) },
+    "/agent/search": { GET: async (req) => search(req, await as(req)) },
     "/agent/reader": { GET: (req) => reader(req, server) },
     "/agent/pdf-thumb": { GET: (req) => thumbRoute(req, server) },
     "/agent/drawing-picture": { POST: own("json", (req) => drawingPictureRoute(req)) },
@@ -59,8 +56,8 @@ Bun.serve({
     "/agent/places/place": { GET: (req) => placeRoute(req) },
     "/agent/places/map": { GET: (req) => mapRoute(req) },
     "/agent/push/key": { GET: () => keyRoute() },
-    "/agent/push/subscribe": { POST: own("json", (req) => subscribeRoute(req, as(req))), DELETE: own("json", (req) => unsubscribeRoute(req, as(req))) },
-    "/agent/talk": { GET: (req, srv) => talkRoute(req, srv, as(req), fish) },
+    "/agent/push/subscribe": { POST: own("json", async (req) => subscribeRoute(req, await as(req))), DELETE: own("json", async (req) => unsubscribeRoute(req, await as(req))) },
+    "/agent/talk": { GET: async (req, srv) => talkRoute(req, srv, await as(req), fish) },
     "/agent/talk/voices": { GET: (req) => talkVoicesRoute(req, fish) },
     "/agent/title": { POST: own("json", (req) => titleRoute(req, server)) },
     "/agent/fish/usage": { GET: (req) => fishUsageRoute(req) },
@@ -68,15 +65,16 @@ Bun.serve({
     "/agent/version": { GET: () => release.version() },
     "/agent/update": { POST: own("json", (req) => release.update(req)) },
     "/agent/models": { GET: async () => Response.json(await catalog()) },
-    "/agent/companion/hello": { GET: (req) => helloRoute(as(req)) },
-    "/agent/companion/tasks": { GET: (req) => tasksRoute(req, as(req)), POST: own("json", (req) => addTaskRoute(req, as(req))) },
-    "/agent/companion/tasks/:id/done": { POST: own("none", (req) => tickRoute(as(req), req.params.id)) },
-    "/agent/companion/notes": { GET: (req) => notesRoute(as(req)) },
-    "/agent/companion/lens": { POST: own("json", (req) => lensRoute(req, as(req))) },
+    "/agent/companion/hello": { GET: async (req) => helloRoute(await as(req)) },
+    "/agent/companion/tasks": { GET: async (req) => tasksRoute(req, await as(req)), POST: own("json", async (req) => addTaskRoute(req, await as(req))) },
+    "/agent/companion/tasks/:id/done": { POST: own("none", async (req) => tickRoute(await as(req), req.params.id)) },
+    "/agent/companion/notes": { GET: async (req) => notesRoute(await as(req)) },
+    "/agent/companion/lens": { POST: own("json", async (req) => lensRoute(req, await as(req))) },
   },
   websocket: talkSocket,
   fetch: () => new Response("Not found", { status: 404 }),
   error: (e) => {
+    if (e instanceof NoSuchProfile) return Response.json({ error: e.message }, { status: 404 });
     console.error(`agent: ${e.message}`);
     return new Response("The agent failed", { status: 500 });
   },
@@ -86,12 +84,14 @@ Bun.serve({
  *  also catches up on its own). */
 const WARM = 10 * 60_000;
 const warm = async () => {
-  try {
-    for (const { id } of await profiles(pb.transport(server)).list()) {
+  let all: Profile[];
+  try { all = await profiles(pb.transport(server)).list(); } catch (e) { console.error(`agent: listing the profiles to index failed: ${(e as Error).message}`); return; }
+  for (const { id } of all) {                // one profile's failure leaves the others indexed
+    try {
       const mine = { ...server, profile: id }, n = await new NoteService(mine).list();
       await semantic(id).sync(n, await allPdfs(mine, n));
-    }
-  } catch (e) { console.error(`agent: indexing notes by meaning failed: ${(e as Error).message}`); }
+    } catch (e) { console.error(`agent: indexing ${id}'s notes by meaning failed: ${(e as Error).message}`); }
+  }
 };
 void warm();
 setInterval(warm, WARM);

@@ -1,5 +1,6 @@
 // Exercise application operations without assistant adapters or tool execution.
 import { afterAll, beforeEach, expect, it } from "bun:test";
+import { newNotePath } from "@/core/notes";
 import { NoteService } from "../src/application/notes";
 import { TaskService, taskEdit } from "../src/application/todo";
 import { fakePb } from "./fake-pb";
@@ -71,6 +72,24 @@ it("a new note whose answer was lost is sent again under its own id: one note", 
   } finally { globalThis.fetch = real; }
   expect(posts).toBe(2);
   expect(pb.notes.size).toBe(1);
+});
+
+it("a new note whose path another profile holds moves aside to the next free one", async () => {
+  const held = newNotePath("Idea", Date.now());
+  pb.put(held, file("theirs\n"));
+  const real = globalThis.fetch;
+  // The listing is this profile's: the other profile's record is not in it, but its path still refuses a create
+  globalThis.fetch = (async (input: any, init?: RequestInit) => {
+    const r = await real(input, init);
+    if (init?.method || !String(input).includes("/collections/notes/records?")) return r;
+    const j = await r.json();
+    return Response.json({ ...j, items: j.items.filter((x: any) => x.path !== held) });
+  }) as typeof fetch;
+  try {
+    const r = await new NoteService(server).create("Idea", () => file("body\n"), false);
+    expect(r).toMatchObject({ saved: held.replace(/\.md$/, "-2.md") });
+  } finally { globalThis.fetch = real; }
+  expect(pb.notes.size).toBe(2);
 });
 
 it("whole-note edits merge disjoint changes and refuse overlap without writing", async () => {
