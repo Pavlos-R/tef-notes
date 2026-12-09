@@ -4,7 +4,7 @@
 
 <h1 align="center">TEF Notes</h1>
 
-<!-- reviewed: 2026-12-04 -->
+<!-- reviewed: 2026-12-09 -->
 
 <p align="center">
   <strong>Your notes and tasks. On your own server.</strong><br>
