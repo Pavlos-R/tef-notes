@@ -17,6 +17,7 @@ export const PROVIDERS = {
   deepseek: { label: "DeepSeek", model: "deepseek-flash", base: "https://api.deepseek.com" },
   anthropic: { label: "Anthropic", model: "claude-sonnet-5-5", base: "https://api.anthropic.com/v1" },
   openai: { label: "OpenAI", model: "gpt-6-luna", base: "https://api.openai.com/v1" },
+  gemini: { label: "Gemini", model: "gemini-flash-latest", base: "https://generativelanguage.googleapis.com/v1beta/openai" },
   xai: { label: "Grok", model: "grok-4.7", base: "https://api.x.ai/v1" },
   qwen: { label: "Qwen", model: "qwen-plus", base: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1" },
   zai: { label: "Z.ai", model: "glm-5.3", base: "https://api.z.ai/api/paas/v4" },

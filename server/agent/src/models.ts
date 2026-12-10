@@ -5,6 +5,7 @@
 import { createAlibaba } from "@ai-sdk/alibaba";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createDeepSeek } from "@ai-sdk/deepseek";
+import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { createXai } from "@ai-sdk/xai";
@@ -38,6 +39,8 @@ const CLIENTS: Record<ProviderId, Client> = {
     listHeaders: (apiKey) => ({ "x-api-key": apiKey, "anthropic-version": "2023-06-01" }),
   },
   openai: { make: (apiKey) => createOpenAI({ apiKey }), options: {} },   // the Responses API: its models call tools only there
+  // Its native API (tool calls keep their thought signatures); `base` is the OpenAI-style one, for the model list and the hooks.
+  gemini: { make: (apiKey) => createGoogleGenerativeAI({ apiKey }), options: {} },
   xai: { make: (apiKey) => createXai({ apiKey }), options: {} },
   qwen: { make: (apiKey, base) => createAlibaba({ apiKey, baseURL: base }), options: {} },
   zai: {
@@ -74,7 +77,7 @@ async function ids(apiKey: string): Promise<string[]> {
   if (listed?.key === k && Date.now() - listed.at < HOUR) return listed.ids;
   try {
     const headers = P.keyless ? {} : P.listHeaders?.(apiKey) ?? { Authorization: `Bearer ${apiKey}` };
-    const live = (await getJson(`${BASE}/models`, { headers }, 2, 15_000)).data.map((m: { id: string }) => m.id);
+    const live = (await getJson(`${BASE}/models`, { headers }, 2, 15_000)).data.map((m: { id: string }) => m.id.replace(/^models\//, ""));   // Gemini lists `models/<id>`
     if (live.length) { listed = { key: k, at: Date.now(), ids: live }; return live; }
   } catch { /* the built-in list below */ }
   return KNOWN;

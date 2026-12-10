@@ -49,7 +49,7 @@ directory and `cp .env.example .env`. Every variable has a default; edit `.env` 
 | Variable | Meaning |
 |---|---|
 | `TZ` | IANA zone (`Europe/Athens`); notes the server writes are dated by this day. Default `UTC` |
-| `TEF_NOTES_PROVIDER` | Model provider for the chat agent: `deepseek` (default), `anthropic`, `openai`, `xai`, `qwen`, `zai`, `ollama` |
+| `TEF_NOTES_PROVIDER` | Model provider for the chat agent: `deepseek` (default), `anthropic`, `openai`, `gemini`, `xai`, `qwen`, `zai`, `ollama` |
 | `TEF_NOTES_MODEL` | Model name; empty = the provider's default; Ollama has none, name a pulled model |
 | `TEF_NOTES_LLM_URL`, `TEF_NOTES_OLLAMA_URL` | Provider API root override; Ollama's address (`http://host.docker.internal:11434` for the Docker host) |
 | `TEF_NOTES_KEY_TYPESAFE`, `TEF_NOTES_KEY_LLM`, `TEF_NOTES_KEY_EXA` | Key directories (step 3). Defaults `./keys/typesafe`, `./keys/<provider>`, `./keys/exa` |

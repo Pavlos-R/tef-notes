@@ -20,6 +20,9 @@ describe("a request", () => {
     expect(b).toEqual({ model: "deepseek-flash", reasoning_effort: "low", messages: [{ role: "system", content: "sys" }, { role: "user", content: "usr" }] });
     expect(JSON.parse(make("zai", none).request("k", "s", "u").body).model).toBe("glm-5.3");
     expect(make("zai", none).request("k", "s", "u").url).toBe("https://api.z.ai/api/paas/v4/chat/completions");
+    const g = make("gemini", none).request("k", "s", "u");
+    expect(g.url).toBe("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
+    expect(JSON.parse(g.body)).toMatchObject({ model: "gemini-flash-latest", reasoning_effort: "low" });
   });
   test("Anthropic: its Messages API, x-api-key, the system prompt apart", () => {
     const r = make("anthropic", none).request("k", "sys", "usr"), b = JSON.parse(r.body);
