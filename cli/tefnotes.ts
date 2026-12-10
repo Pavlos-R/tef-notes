@@ -48,6 +48,8 @@ const HELP = `tefnotes — the notes on the server
       --label <text>               the link's text (default Drawing)   --replace <name.excalidraw>  that drawing's
                                    scene and picture replaced instead, the note's text left as it is
   tefnotes memory                   the in-app agent's memory file
+  tefnotes chats                    the assistant's saved chats, newest first: id · title · last active
+  tefnotes drop-chat <id…>          those chats deleted, from every device (the notes they wrote stay)
   tefnotes export <dir>             every note as <dir>/notes/<file>.md, and the files they link (photos, PDFs, code) as
                                    <dir>/attachments/<note-id>/<name>: the layout the notes' own links expect
   tefnotes import <dir>             every .md under <dir> as a note (an export, or any folder of Markdown), with the
@@ -509,6 +511,16 @@ async function main(argv: string[]) {
         throw e;
       }
       return console.error(`deleted ${cur.id} · ${cur.title}`);
+    }
+    case "chats": {
+      for (const c of await pb.chats.list(s)) console.log([c.id, c.title || "Untitled", c.updated].join(" · "));
+      return;
+    }
+    case "drop-chat": {
+      if (!a.length) die("tefnotes drop-chat <id…>");
+      const failed = await pb.chats.removeAll(s, a);
+      if (failed.length) die(`not deleted: ${failed.join(" ")}`);
+      return console.error(`deleted ${a.length} chat${a.length === 1 ? "" : "s"}`);
     }
     case "search": {
       const q = a.join(" ").trim() || die("tefnotes search <words…>");

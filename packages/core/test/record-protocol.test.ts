@@ -210,6 +210,12 @@ test("chats: newest first, one read with its history and rev, a create in the cu
   await chats.remove(io, "c1");
 });
 
+test("chats: several removed, the ones that failed named, the rest gone", async () => {
+  const { io, calls } = transport((path) => { if (path.endsWith("/c2")) throw new Unavailable("offline", true); if (path.endsWith("/c3")) throw new Failure(404); return {}; });
+  expect(await chats.removeAll(io, ["c1", "c2", "c3"])).toEqual(["c2"]);
+  expect(calls.map((c) => [c.request.method, c.path])).toEqual([["DELETE", "collections/chats/records/c1"], ["DELETE", "collections/chats/records/c2"], ["DELETE", "collections/chats/records/c3"]]);
+});
+
 test("a create the transport never sent (a browser offline) goes back at once: it can't have landed", async () => {
   let tries = 0;
   const { io } = transport(() => { tries++; throw new Unavailable("offline", true); });

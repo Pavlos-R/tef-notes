@@ -56,6 +56,8 @@ or use a shell alias, `alias tefnotes='bun /path/to/cli/tefnotes.ts'`. The packa
 | `edit <id>` | Opens `$EDITOR`; edits made meanwhile are merged in |
 | `rm <id> <rev>` | Deletes the note, photos and all, if it is still at `<rev>` |
 | `memory` | The in-app agent's memory file |
+| `chats` | The assistant's saved chats, newest first: id, title, last active |
+| `drop-chat <id…>` | Deletes those chats from every device; the notes they wrote stay |
 | `export <dir>` | Every note as `<dir>/notes/<file>.md`, and the files they link (photos, PDFs, code files) as `<dir>/attachments/<note-id>/<name>` |
 | `import <dir> [--dry-run] [--update]` | Every `.md` under `<dir>` as a note (an export comes back unchanged; any Markdown folder works), the files its links point at as its attachments. A note whose id is already there is skipped; `--update` writes over it at its current rev |
 | `today` | Tasks to do today (and overdue), then this evening's |

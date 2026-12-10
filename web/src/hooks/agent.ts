@@ -15,9 +15,10 @@ export const useModels = () => useQuery({ queryKey: MODELS, queryFn: agent.model
 
 export const useChats = () => useQuery({ queryKey: CHATS, queryFn: agent.chats });
 
-export function useRemoveChat() {
+/** Deletes chats by id; resolves to the ids that couldn't be. */
+export function useRemoveChats() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: agent.removeChat, onSuccess: () => qc.invalidateQueries({ queryKey: CHATS }) });
+  return useMutation({ mutationFn: agent.removeChats, onSettled: () => qc.invalidateQueries({ queryKey: CHATS }) });
 }
 
 export function useRetitleChat() {

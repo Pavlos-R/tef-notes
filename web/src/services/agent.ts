@@ -25,6 +25,8 @@ export async function chat(id: string): Promise<(ChatLine & { messages: UIMessag
 export const createChat = (id: string, title: string): Promise<ChatLine> => chatRecords.create(directTransport, id, title);
 
 export const removeChat = (id: string): Promise<void> => chatRecords.remove(directTransport, id);
+/** Several chats deleted; the ids that couldn't be. */
+export const removeChats = (ids: string[]): Promise<string[]> => chatRecords.removeAll(directTransport, ids);
 
 /** Sends `text` into chat `id`'s running reply (steering); false when the reply ended first, and it goes as a message instead. */
 export const steer = async (id: string, text: string): Promise<boolean> =>

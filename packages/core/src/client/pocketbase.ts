@@ -136,6 +136,8 @@ export const attachments = {
   remove: (s: Server, rec: string) => attachmentProtocol.remove(transport(s), rec),
 };
 export const chats = {
+  list: (s: Server) => chatProtocol.list(transport(s)),
+  removeAll: (s: Server, ids: string[]) => chatProtocol.removeAll(transport(s), ids),
   get: (s: Server, id: string) => chatProtocol.get(transport(s), id),
   save: (s: Server, id: string, rev: number, c: { messages: unknown; title: string; model: string }) => chatProtocol.save(transport(s), id, rev, c),
   retitle: (s: Server, id: string, rev: number, title: string) => chatProtocol.retitle(transport(s), id, rev, title),

@@ -362,4 +362,13 @@ export const chats = {
   async remove(s: RecordTransport, id: string): Promise<void> {
     await orGone(() => call(s, `${CHATS}/${encodeURIComponent(id)}`, { method: "DELETE" }));
   },
+  /** Several chats gone, a few at a time; the ids that couldn't be (one failing leaves the rest to go). */
+  async removeAll(s: RecordTransport, ids: string[]): Promise<string[]> {
+    const failed: string[] = [];
+    for (let i = 0; i < ids.length; i += 8) {
+      const batch = ids.slice(i, i + 8), done = await Promise.allSettled(batch.map((id) => chats.remove(s, id)));
+      done.forEach((d, j) => { if (d.status === "rejected") failed.push(batch[j]!); });
+    }
+    return failed;
+  },
 };

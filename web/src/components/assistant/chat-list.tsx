@@ -1,7 +1,7 @@
 // The saved chats, newest activity first: pick one to carry on where it stopped, right-click to regenerate its title, or
-// delete it. Kept on the server, so the phone's chats are these too.
+// delete it; Select picks several to delete at once. Kept on the server, so the phone's chats are these too.
 import { spring, transition, useTempoTransition } from "@animate-ui/react/utils/motion";
-import { Loader2, MessageSquare, Sparkles, Trash2 } from "lucide-react";
+import { ListChecks, Loader2, MessageSquare, Sparkles, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -12,10 +12,11 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
 import { Empty } from "@/components/empty";
 import { Loaded } from "@/components/loaded";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ago } from "@/core/days";
 import { fold } from "@/core/notes";
-import { useChats, useRemoveChat, useRetitleChat } from "@/hooks/agent";
+import { useChats, useRemoveChats, useRetitleChat } from "@/hooks/agent";
 import { useAssistant } from "@/hooks/assistant";
 import { useNow } from "@/hooks/now";
 import { useLeaving } from "@/hooks/presence";
@@ -38,17 +39,20 @@ function bucketOf(at: number, now: number): Bucket {
 }
 
 /** One saved chat: it leaves on a fade when deleted and the rows below close the gap (the list recipe); on its way out it can't be
- *  tabbed to. Right-click opens actions (Regenerate title, Delete). */
-function ChatRow({ chat, current, idle, titling, now, onOpen, onRetitle, onRemove }: {
+ *  tabbed to. Right-click opens actions (Regenerate title, Delete). `checked` set: the list is selecting, a tap ticks the row. */
+function ChatRow({ chat, current, idle, titling, now, checked, onOpen, onRetitle, onRemove, onCheck }: {
   chat: ChatLine;
   current: boolean;
   idle: boolean;
   titling: boolean;
   now: number;
+  checked?: boolean;
   onOpen: () => void;
   onRetitle: () => void;
   onRemove: () => void;
+  onCheck: () => void;
 }) {
+  const selecting = checked !== undefined;
   const li = useLeaving<HTMLLIElement>("[data-chats]");
   const move = useTempoTransition(spring.reflow), fade = useTempoTransition(transition.fade);
   return (
@@ -56,8 +60,9 @@ function ChatRow({ chat, current, idle, titling, now, onOpen, onRetitle, onRemov
       exit={{ opacity: 0, scale: 0.96, transition: fade }} className="group relative">
       <ContextMenu>
         <ContextMenuTrigger asChild>
-          <button type="button" disabled={!idle && !current} onClick={onOpen} aria-current={current ? "true" : undefined}
-            className={cn("flex w-full flex-col gap-0.5 rounded-lg px-3 py-2 pr-9 text-left transition-colors disabled:opacity-50", current ? "bg-accent" : "hover:bg-muted")}>
+          <button type="button" disabled={selecting ? !idle && current : !idle && !current} onClick={selecting ? onCheck : onOpen} aria-current={current ? "true" : undefined}
+            tabIndex={selecting ? -1 : undefined}
+            className={cn("flex w-full flex-col gap-0.5 rounded-lg px-3 py-2 pr-9 text-left transition-colors disabled:opacity-50", selecting && "pl-10", current ? "bg-accent" : "hover:bg-muted")}>
             <span className="flex min-w-0 items-center gap-1.5">
               {titling ? <Loader2 className="size-3.5 shrink-0 animate-spin text-brand" /> : null}
               <span className={cn("truncate text-sm", current ? "font-semibold text-brand" : "font-medium text-fg")}>{chat.title || "Untitled"}</span>
@@ -75,10 +80,15 @@ function ChatRow({ chat, current, idle, titling, now, onOpen, onRetitle, onRemov
           </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
-      <Button variant="ghost" size="icon-sm" aria-label={`Delete ${chat.title || "chat"}`} disabled={!idle && current} onClick={onRemove}
-        className="absolute right-1 top-1/2 -translate-y-1/2 text-dim opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 any-pointer-coarse:opacity-100">
-        <Trash2 />
-      </Button>
+      {selecting ? (
+        <Checkbox checked={checked} onCheckedChange={onCheck} disabled={!idle && current} aria-label={`Select ${chat.title || "Untitled"}`}
+          className="absolute left-3 top-1/2 -translate-y-1/2" />
+      ) : (
+        <Button variant="ghost" size="icon-sm" aria-label={`Delete ${chat.title || "chat"}`} disabled={!idle && current} onClick={onRemove}
+          className="absolute right-1 top-1/2 -translate-y-1/2 text-dim opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 any-pointer-coarse:opacity-100">
+          <Trash2 />
+        </Button>
+      )}
     </motion.li>
   );
 }
@@ -94,10 +104,12 @@ export function ChatList({ current, idle, onDone, grouped = false, query = "" }:
 }) {
   const { openChat, newChat } = useAssistant();
   const { data, isPending, isError } = useChats();
-  const remove = useRemoveChat();
+  const remove = useRemoveChats();
   const retitle = useRetitleChat();
   const now = useNow(30_000);
-  const [removing, setRemoving] = useState<ChatLine>();
+  const [removing, setRemoving] = useState<ChatLine[]>([]);
+  /** The ticked chats' ids while selecting; null when not. */
+  const [selected, setSelected] = useState<ReadonlySet<string> | null>(null);
   const [titling, setTitling] = useState<ReadonlySet<string>>(new Set());
 
   const filtered = useMemo(() => {
@@ -121,10 +133,26 @@ export function ChatList({ current, idle, onDone, grouped = false, query = "" }:
     });
   }, [grouped, filtered, now]);
 
+  /** A reply is coming in the open chat: it can't be deleted until it ends. */
+  const deletable = (c: ChatLine) => idle || c.id !== current;
+  const chosen = selected ? (data ?? []).filter((c) => selected.has(c.id)) : [];
+  const shown = filtered.filter(deletable), all = shown.length > 0 && shown.every((c) => selected?.has(c.id));
+  const check = (id: string) => setSelected((s) => {
+    const n = new Set(s);
+    if (!n.delete(id)) n.add(id);
+    return n;
+  });
+
   const confirm = async () => {
-    if (!removing) return;
-    try { await remove.mutateAsync(removing.id); if (removing.id === current) newChat(); } catch (e) { toast.error(message(e)); }
-    setRemoving(undefined);
+    const ids = removing.map((c) => c.id);
+    if (!ids.length) return;
+    try {
+      const failed = await remove.mutateAsync(ids);
+      if (ids.includes(current) && !failed.includes(current)) newChat();
+      if (failed.length) toast.error(ids.length === 1 ? "The chat couldn't be deleted." : `${failed.length} of ${ids.length} chats couldn't be deleted.`);
+      else setSelected(null);
+    } catch (e) { toast.error(message(e)); }
+    setRemoving([]);
   };
 
   const regenerate = async (id: string) => {
@@ -140,6 +168,20 @@ export function ChatList({ current, idle, onDone, grouped = false, query = "" }:
 
   return (
     <section data-chats className="flex h-full min-h-0 flex-col" aria-label="Chats">
+      {data?.length ? (
+        <div className="flex shrink-0 items-center gap-1 px-3 pt-2">
+          {selected ? (
+            <>
+              <Button variant="ghost" size="xs" disabled={!shown.length} onClick={() => setSelected(all ? new Set() : new Set(shown.map((c) => c.id)))}>{all ? "None" : "All"}</Button>
+              <span className="flex-1 text-xs tabular-nums text-faint" aria-live="polite">{chosen.length} selected</span>
+              <Button variant="ghost" size="xs" onClick={() => setSelected(null)}>Cancel</Button>
+              <Button variant="destructive" size="xs" disabled={!chosen.length} onClick={() => setRemoving(chosen)}><Trash2 /> Delete</Button>
+            </>
+          ) : (
+            <Button variant="ghost" size="xs" className="ml-auto text-dim" onClick={() => setSelected(new Set())}><ListChecks /> Select</Button>
+          )}
+        </div>
+      ) : null}
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
         <Loaded loading={isPending} skeleton={Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="mb-1.5 h-12 rounded-lg" />)}>
           {isError ? <p className="px-3 py-8 text-center text-sm text-down">The chats can't be loaded.</p>
@@ -153,7 +195,8 @@ export function ChatList({ current, idle, onDone, grouped = false, query = "" }:
                         <AnimatePresence mode="popLayout" initial={false}>
                           {s.items.map((c) => (
                             <ChatRow key={c.id} chat={c} current={c.id === current} idle={idle} titling={titling.has(c.id)} now={now}
-                              onOpen={() => open(c.id)} onRetitle={() => { void regenerate(c.id); }} onRemove={() => setRemoving(c)} />
+                              checked={selected ? selected.has(c.id) : undefined}
+                              onOpen={() => open(c.id)} onRetitle={() => { void regenerate(c.id); }} onRemove={() => setRemoving([c])} onCheck={() => check(c.id)} />
                           ))}
                         </AnimatePresence>
                       </ul>
@@ -165,7 +208,8 @@ export function ChatList({ current, idle, onDone, grouped = false, query = "" }:
                   <AnimatePresence mode="popLayout" initial={false}>
                     {filtered.map((c) => (
                       <ChatRow key={c.id} chat={c} current={c.id === current} idle={idle} titling={titling.has(c.id)} now={now}
-                        onOpen={() => open(c.id)} onRetitle={() => { void regenerate(c.id); }} onRemove={() => setRemoving(c)} />
+                        checked={selected ? selected.has(c.id) : undefined}
+                              onOpen={() => open(c.id)} onRetitle={() => { void regenerate(c.id); }} onRemove={() => setRemoving([c])} onCheck={() => check(c.id)} />
                     ))}
                   </AnimatePresence>
                 </ul>
@@ -175,11 +219,11 @@ export function ChatList({ current, idle, onDone, grouped = false, query = "" }:
             ) : <Empty icon={MessageSquare} className="px-3 py-8"><p className="text-sm text-faint">No saved chats yet. A chat lands here with its first message.</p></Empty>}
         </Loaded>
       </div>
-      <AlertDialog open={!!removing} onOpenChange={(o) => { if (!o) setRemoving(undefined); }}>
+      <AlertDialog open={removing.length > 0} onOpenChange={(o) => { if (!o) setRemoving([]); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete “{removing?.title || "Untitled"}”?</AlertDialogTitle>
-            <AlertDialogDescription>The chat goes from every device. Notes it wrote stay.</AlertDialogDescription>
+            <AlertDialogTitle>{removing.length > 1 ? `Delete ${removing.length} chats?` : `Delete “${removing[0]?.title || "Untitled"}”?`}</AlertDialogTitle>
+            <AlertDialogDescription>{removing.length > 1 ? "They go from every device." : "The chat goes from every device."} Notes {removing.length > 1 ? "they" : "it"} wrote stay.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
