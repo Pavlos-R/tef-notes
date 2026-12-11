@@ -135,7 +135,7 @@ export function ChatList({ current, idle, onDone, grouped = false, query = "" }:
 
   /** A reply is coming in the open chat: it can't be deleted until it ends. */
   const deletable = (c: ChatLine) => idle || c.id !== current;
-  const chosen = selected ? (data ?? []).filter((c) => selected.has(c.id)) : [];
+  const chosen = selected ? (data ?? []).filter((c) => selected.has(c.id) && deletable(c)) : [];
   const shown = filtered.filter(deletable), all = shown.length > 0 && shown.every((c) => selected?.has(c.id));
   const check = (id: string) => setSelected((s) => {
     const n = new Set(s);
