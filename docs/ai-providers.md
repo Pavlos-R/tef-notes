@@ -22,6 +22,7 @@ One model provider per server, chosen with `TEF_NOTES_PROVIDER` in `server/.env`
 | `deepseek` | `deepseek-flash` | platform.deepseek.com |
 | `anthropic` | `claude-sonnet-5-5` | console.anthropic.com |
 | `openai` | `gpt-6-luna` | platform.openai.com |
+| `gemini` (Google) | `gemini-flash-latest` | aistudio.google.com (Gemini API key) |
 | `xai` (Grok) | `grok-4.7` | console.x.ai |
 | `qwen` | `qwen-plus` | Alibaba Cloud Model Studio (international; `TEF_NOTES_LLM_URL` for another region) |
 | `zai` (Z.ai, GLM) | `glm-5.3` | z.ai |

@@ -20,7 +20,7 @@ const SI = ({ icon, className }: { icon: SimpleIcon; className?: string }) => (
 
 /** The writing providers, in the server's order (server/pb_hooks/lib/llm.js PROVIDERS). */
 export const PROVIDERS: [string, SimpleIcon | null][] = [
-  ["DeepSeek", siDeepseek], ["Anthropic", siAnthropic], ["OpenAI", null], ["Grok", null], ["Qwen", siQwen], ["Z.ai", null], ["Ollama", siOllama],
+  ["DeepSeek", siDeepseek], ["Anthropic", siAnthropic], ["OpenAI", null], ["Gemini", null], ["Grok", null], ["Qwen", siQwen], ["Z.ai", null], ["Ollama", siOllama],
 ];
 
 export const ProviderMark = ({ icon, className }: { icon: SimpleIcon; className?: string }) => <SI icon={icon} className={className} />;

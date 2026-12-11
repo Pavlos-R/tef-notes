@@ -12,7 +12,7 @@ const { baseOf, modelOf, providerOf, PROVIDERS } = require("./core.js");
 
 /** What a provider's Chat Completions body adds for the hooks' short write-ups. The chat agent sets none: a provider
  *  option there would override the effort the owner picks per message. */
-const BODY = { deepseek: { reasoning_effort: "low" }, openai: { reasoning_effort: "low" } };
+const BODY = { deepseek: { reasoning_effort: "low" }, openai: { reasoning_effort: "low" }, gemini: { reasoning_effort: "low" } };
 
 /** The writer for provider `name`, set up from `get` (an env reader). Unknown names throw. */
 function make(name, get = env) {

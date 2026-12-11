@@ -127,7 +127,7 @@ The UI is in English. Notes can be in any language.
 ## AI providers
 
 All AI features are optional. The assistant runs on your server and uses the model provider you configure; the
-clients hold no model keys. You can choose DeepSeek, Anthropic, OpenAI, Grok, Qwen, Z.ai or Ollama.
+clients hold no model keys. You can choose DeepSeek, Anthropic, OpenAI, Gemini, Grok, Qwen, Z.ai or Ollama.
 
 Voice input and Talk use a Fish Audio key of their own.
 

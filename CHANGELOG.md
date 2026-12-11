@@ -8,6 +8,7 @@ version is one semver number for the whole repository, set by the git tag (see [
 ### Added
 
 - Several chats can be deleted at once: Select in the chat list ticks them (All picks every one shown) and one confirm deletes them. From a terminal, `tefnotes chats` lists the chats and `tefnotes drop-chat <id…>` deletes several.
+- Gemini as a model provider: `TEF_NOTES_PROVIDER=gemini` with a key from Google AI Studio runs the chat agent on Google's own API, and the clip write-ups and tag descriptions on its OpenAI-compatible one. The default model is `gemini-flash-latest`.
 
 ## 0.17.0 - 2026-12-08
 
